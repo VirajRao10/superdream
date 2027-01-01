@@ -793,7 +793,8 @@ final class GameController: UIViewController, UIAdaptivePresentationControllerDe
     guard let game, screen.bounds.width > 0 else { return }
     last = sender.timestamp
     let field = game.profile as? EmeraldProfile
-    let due = audio.clock.ticks(at: sender.timestamp, rate: game.rate, fastForward: game.fastForward)
+    let speed = game.applyPlaybackSpeed()
+    let due = audio.clock.ticks(at: sender.timestamp, rate: game.rate, speed: speed)
     let resumedFrame = waitingSince != nil
     if resumedFrame {
       if game.pending {
@@ -817,6 +818,8 @@ final class GameController: UIViewController, UIAdaptivePresentationControllerDe
     let smooth = canMove && fast && !strike
     if !smooth { previousField = nil }
     for i in 0..<ticks {
+      // Do not spend remaining accelerated ticks on a newly visible decision or throw.
+      if i > 0 && speed > 2 && game.playbackSpeed != speed { break }
       if unclaimedTicks == 0 && roaming != living {
         letGo()
         living = roaming

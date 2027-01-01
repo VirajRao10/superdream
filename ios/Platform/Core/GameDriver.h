@@ -85,10 +85,14 @@ bool gameRecognizes(const char *path){
 _Static_assert(sizeof(color_t)==4,"expected RGBA8");
 static void quiet(struct mLogger*l,int c,enum mLogLevel v,const char*f,va_list args){}
 static struct mLogger logger={quiet,0};
-// At 2x, each emulated second gets half as many samples in the 48 kHz stream.
-void gameSetFastForward(bool enabled) {
+// Keep the output queue at 48 kHz across manual and automatic rate changes.
+void gameSetPlaybackRate(int speed) {
+    if(!core || speed < 1 || speed > 6)return;
     for(int i=0;i<2;i++)
-        blip_set_rates(core->getAudioChannel(core,i),core->frequency(core),enabled ? 24000 : 48000);
+        blip_set_rates(core->getAudioChannel(core,i),core->frequency(core),48000.0 / speed);
+}
+void gameSetFastForward(bool enabled) {
+    gameSetPlaybackRate(enabled ? 2 : 1);
 }
 int gameBoot(const char *rom,const char *save){
     mLogSetDefaultLogger(&logger);
