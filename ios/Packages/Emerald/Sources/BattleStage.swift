@@ -378,6 +378,36 @@ struct BattleStage {
 
   // MARK: Camera
 
+  // Fit the neutral silhouettes at their home marks. Root and shift follow
+  // each step, lunge and recoil, so they must not steer an ordinary turn.
+  func composeTurn(
+    _ aspect: Float, introduction: Float, headroom: Float,
+    center: inout V, theta: inout Float, slope: inout Float, size: inout Float
+  ) {
+    var rest = self
+    rest.busy = false
+    rest.root = V2(-Self.mark, Self.mark)
+    rest.shift = home
+    let wide = smooth(aspect, 0.81, 1.23)
+    let extra = max(0, home.y - home.x - 1.5)
+    let mid = Self.origin + Self.axis * ((home.x + home.y) * 0.5)
+    center = V(mid.x, 0.70 + 0.19 * wide + 0.34 * headroom, mid.y)
+    theta = -0.29 + 0.12 * wide
+    slope = 0.51 - 0.05 * wide
+    size = max(1.86 + 0.39 * headroom, (2.24 + 0.35 * extra) / aspect)
+    let lane = atan2(-Self.axis.x, -Self.axis.y)
+    rest.fit(aspect, 1, lane, 1, &center, &theta, slope, &size)
+
+    // Start wide enough for both throw origins. Hold while waiting for
+    // input, then move in only once as the near-side ball opens.
+    let start = V(mid.x - 0.23, max(center.y, 1.03), mid.y + 0.08)
+    let room = max(size, max(2.15, (3.17 + 0.40 * extra) / aspect))
+    center += (start - center) * introduction
+    size += (room - size) * introduction
+    slope += (0.32 - slope) * introduction
+    theta += (-0.37 - theta) * introduction
+  }
+
   // The extra ground mostly runs away from the lens on a tall screen, which
   // keeps both bodies large, and mostly across a wide one.
   func compose(

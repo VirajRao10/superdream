@@ -1679,10 +1679,9 @@ final class Renderer {
       let weight =
         smooth(beat.age, 5, 91)
         * (1 - beat.resolve)
-      // On a phone the command deck consumes the lower part of the screen.
-      // Moving its edge changes both the projection and the stage fit on
-      // every frame. Keep the viewport fixed for ordinary portrait moves.
-      if w >= h || event.take != nil { fy += (1 - fy) * 0.66 * weight }
+      // Moving the command deck also changes the projection. Only a
+      // full-screen scripted scene needs to expand the viewport.
+      if event.take != nil { fy += (1 - fy) * 0.66 * weight }
       if event.take != nil, !transform.active { (fx, fy) = (fx > 0.55 ? 1 : fx, 1) }
     }
     let width = w * Double(fx)

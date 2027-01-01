@@ -93,6 +93,18 @@ struct Encounter {
 }
 """ + fields + lane + fit + r"""
   func offset(_ s: Float) -> Float { 0 }
+  static func turn(_ aspect: Float, _ attack: Float, _ intro: Float) -> [Float] {
+    var stage = BattleStage()
+    stage.home = V2(-0.75, 0.75)
+    stage.busy = attack > 0
+    stage.root.x += 1.4 * attack
+    stage.shift = stage.home + V2(1.5 * attack, 0)
+    var center = V.zero
+    var theta: Float = 0, slope: Float = 0, size: Float = 0
+    stage.composeTurn(aspect, introduction: intro, headroom: 0, center: &center,
+                      theta: &theta, slope: &slope, size: &size)
+    return [center.x, center.y, center.z, theta, slope, size]
+  }
   static func sample(_ event: Encounter, _ aspect: Float) -> SIMD3<Float> {
     var stage = BattleStage()
     stage.live = true
@@ -104,6 +116,20 @@ struct Encounter {
     stage.compose(event, aspect: aspect, center: &focus, theta: &yaw, slope: &slope, size: &size)
     return V(yaw, slope, size)
   }
+}
+for aspect: Float in [0.46, 0.636, 1, 2.17] {
+  let turn = BattleStage.turn(aspect, 0, 0)
+  var prior = BattleStage.turn(aspect, 0, 1)
+  for tick in 0...100 {
+    let t = Float(tick) / 100
+    precondition(BattleStage.turn(aspect, t, 0) == turn)
+    let next = BattleStage.turn(aspect, 0, 1 - smooth(Float(tick), 26, 85))
+    for j in turn.indices {
+      precondition(abs(next[j] - turn[j]) <= abs(prior[j] - turn[j]) + 0.00001)
+    }
+    prior = next
+  }
+  precondition(prior == turn)
 }
 let idle = Encounter()
 var move = Encounter()

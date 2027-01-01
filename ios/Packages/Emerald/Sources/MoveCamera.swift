@@ -65,7 +65,11 @@ extension Encounter {
     // A tall opponent can cross the HP strip even before the send-out
     // bounce. Frame the neutral silhouette once, without chasing each
     // animated vertex. The lens damps changes on switches and reversals.
-    let shot = self.shot.flatMap { $0.move == .tailWhip ? nil : $0 }
+    let turn = duel.active && duel.lesson == nil && duel.safari == nil && duel.capture == nil
+      && take == nil && finish == nil && wallyIntro == nil
+    // Keep authored cameras for scripted scenes. For normal combat the
+    // action plays within one composition, including the handoff to menus.
+    let shot = turn ? nil : self.shot.flatMap { $0.move == .tailWhip ? nil : $0 }
     let crest = duel.costumes[foeSlot]?.pack.standingHeight ?? 0
     let headroom = min(1, max(0, crest - 1.73))
     let panorama = smooth(aspect, 0.78, 1.14)
@@ -82,7 +86,12 @@ extension Encounter {
       battleLens = nil
       return
     }
-    if trainerOpening && releaseFrame < 63 {
+    if turn {
+      let introduction: Float = releaseFrame == 0 ? 1 : sending ? 1 - smooth(throwTime, 26, 85) : 0
+      stage.composeTurn(aspect, introduction: introduction, headroom: headroom,
+        center: &center, theta: &theta, slope: &slope, size: &size)
+      roll = 0
+    } else if trainerOpening && releaseFrame < 63 {
       // Ease across the pitch while the trainer announces their lead.
       // The Go! line brings us back to the existing animated grip socket.
       let drift = smooth(Float(entrance), 0, 224)
@@ -1382,7 +1391,7 @@ extension Encounter {
         size += (max(1.13, 1.37 / aspect) - size) * fade
       }
     }
-    if duel.active {
+    if duel.active && !turn {
       // The wide interface shifts the picture up for its command strip.
       // Leave room for the crown, especially on the lift out of the ball.
       let wide = smooth(aspect, 0.81, 1.23)
@@ -1417,7 +1426,9 @@ extension Encounter {
     }
     finish?.compose(aspect, &center, &theta, &slope, &roll, &size)
     duel.capture?.compose(aspect, &center, &theta, &slope, &roll, &size)
-    stage.compose(self, aspect: aspect, center: &center, theta: &theta, slope: &slope, size: &size)
+    if !turn {
+      stage.compose(self, aspect: aspect, center: &center, theta: &theta, slope: &slope, size: &size)
+    }
     // Hold both ends of the throw in one wide shot. Track the lane,
     // so the arc of the ball never pitches the horizon up and down.
     if let swing = duel.capture?.swing, swing < 96, poses[410] != nil {
@@ -1433,7 +1444,7 @@ extension Encounter {
       center += (goal + V3(0, 1.05 + 0.48 * tall * follow, 0) - center) * weight
       let wide = max(1.88, max(3.05 / aspect, 0.94 * tall))
       size += (wide - size) * weight
-      theta += (0.16 - theta) * weight
+      theta += (-0.14 - theta) * weight
       slope += (0.20 - slope) * weight
       roll *= 1 - weight
     }
@@ -1587,7 +1598,9 @@ extension Encounter {
       }
       frameRecoil(&lens, shot, tall, panorama)
     }
-    var pace: Float = 1
+    // Give narrow screens a longer ease into the throw and back out of
+    // a capture. Keep the same filter across move and menu boundaries.
+    var pace: Float = (turn || duel.capture != nil) ? 0.48 + 0.14 * panorama : 1
     if let beat = shot, beat.move == .rollout, !beat.missed {
       // See the loose plates lift off the floor before the ball forms.
       // The rider rebounds while the receiver is still sliding. Open on
