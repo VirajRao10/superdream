@@ -1895,6 +1895,10 @@ private extension OpeningInk {
       return b
     }
 
+    var swipeMenu: MenuSwipe? {
+      guard let s = session?.page?.state, s.ready else { return nil }
+      return MenuSwipe("opening\(s.mode)", Int(s.cursor), targets)
+    }
     var highlightedGrid: String? {
       guard let s = session?.page?.state, s.ready, s.mode.keyboard || s.mode == OpeningOptions
       else { return nil }

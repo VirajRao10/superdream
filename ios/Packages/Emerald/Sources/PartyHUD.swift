@@ -455,6 +455,8 @@ private struct PartySheet {
 }
 
 final class PartyHUD: UIView {
+  var swipeItems: [UIView] { commands }
+  var swipeCards: [UIView] { cards }
   private let cards = (0..<6).map { _ in PartyCard() }
   private let commands = (0..<8).map { _ in StartRow() }
   private let pocket = PartyPocket()

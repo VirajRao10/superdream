@@ -340,6 +340,115 @@ final class EmeraldPanels {
     }
   }
 
+  @MainActor func navigation(in sheets: [UIView]) -> MenuSwipe? {
+    guard let owner, let hud = sheets.first(where: { !$0.isHidden }) else { return nil }
+    let id = String(describing: ObjectIdentifier(owner))
+    switch owner {
+    case let m as SellMenu:
+      guard let p = m.page, let h = hud as? SellMenuHUD else { return nil }
+      if p.mode == SellBrowse { return MenuSwipe("sell\(p.pocket)", p.cursor, count: p.rows.count) }
+      if p.mode == SellConfirm { return MenuSwipe("sale\(p.cursor)", p.choice, h.swipeItems) }
+    case let m as SavePrompt:
+      guard let p = m.page, let h = hud as? SavePromptHUD else { return nil }
+      return MenuSwipe("save\(p.mode)", p.choice, h.swipeItems)
+    case let m as PCItems:
+      if let p = m.page, p.browsing {
+        return MenuSwipe("pc\(p.operation)/\(p.pocket)", p.cursor, count: p.rows.count)
+      }
+    case let m as LearnMove:
+      guard let p = m.page, let h = hud as? LearnMoveHUD else { return nil }
+      if p.recall { return MenuSwipe("recall", p.cursor, count: p.moves.count) }
+      return MenuSwipe("learn\(p.mode)/\(p.slot)", p.cursor,
+        p.team ? h.swipeCards : p.question ? h.swipeAnswers : h.swipeItems)
+    case let m as MoveDeleter:
+      if let p = m.page { return MenuSwipe("delete\(p.slot)", p.cursor, count: p.moves.count + 1) }
+    case let m as PartnerSelect:
+      guard let p = m.page, let h = hud as? PartnerSelectHUD else { return nil }
+      return MenuSwipe("partner\(p.phase)", p.cursor, p.roster ? h.swipeCards : h.swipeItems)
+    case let m as BerryCase:
+      guard let p = m.page, let h = hud as? BerryCaseHUD else { return nil }
+      if p.modal { return MenuSwipe("block\(p.cursor)", p.action, h.swipeItems) }
+      return MenuSwipe(id, p.cursor, count: p.blocks.count + 1)
+    case let m as Factory:
+      guard let p = m.page, let h = hud as? FactoryHUD else { return nil }
+      return h.swipeMenu(p)
+    case let m as FrontierPass:
+      guard let p = m.page, p.map, let h = hud as? FrontierPassHUD else { return nil }
+      return MenuSwipe(id, p.row, h.swipeItems)
+    case let m as MatchCall:
+      guard let p = m.page, !p.rows.isEmpty, let h = hud as? MatchCallHUD else { return nil }
+      return MenuSwipe("call\(p.mode)", p.cursor, h.swipeItems)
+    case let m as ContestEntry:
+      guard let p = m.page, let h = hud as? ContestEntryHUD else { return nil }
+      return MenuSwipe("entry\(p.phase)", p.cursor, h.swipeItems)
+    case let m as ContestAppeal:
+      guard let p = m.page, let h = hud as? ContestAppealHUD else { return nil }
+      return MenuSwipe("appeal\(p.round)", p.cursor, h.swipeItems)
+    case let m as Decorations:
+      guard let p = m.page, let h = hud as? DecorationHUD else { return nil }
+      return MenuSwipe("decor\(p.mode)", p.cursor, h.swipeItems)
+    case let m as GlassWorkshop:
+      guard let p = m.page, let h = hud as? GlassWorkshopHUD else { return nil }
+      return MenuSwipe(id, p.cursor, h.swipeItems)
+    case let m as StoreLift:
+      guard let p = m.page, let h = hud as? StoreLiftHUD else { return nil }
+      return MenuSwipe(id, p.cursor, h.swipeItems)
+    case let m as GameCorner:
+      guard let p = m.page, let h = hud as? GameCornerHUD else { return nil }
+      return MenuSwipe("corner\(p.mode)", p.cursor, h.swipeItems)
+    case let m as PowderJar:
+      guard let p = m.page, let h = hud as? PowderJarHUD else { return nil }
+      return MenuSwipe("powder\(p.mode)/\(p.list)", p.cursor, h.swipeItems)
+    case let m as DayCare:
+      guard let p = m.page, let h = hud as? DayCareHUD else { return nil }
+      return MenuSwipe(id, p.cursor, h.swipeItems)
+    case let m as MuseumDesk:
+      guard let p = m.page, let h = hud as? MuseumDeskHUD else { return nil }
+      return MenuSwipe(id, Int(p.choice), h.swipeItems)
+    case let m as DexSearch:
+      guard let p = m.page, let h = hud as? DexSearchHUD else { return nil }
+      switch p.mode {
+      case DexOptions: return MenuSwipe("filter\(p.field)", p.choice, h.swipeItems)
+      case DexResults: return MenuSwipe("results", p.cursor, count: p.count)
+      case DexShortcuts: return MenuSwipe("resultsMenu", p.menu, count: 5)
+      default: return nil
+      }
+    case let m as Feeding:
+      guard let p = m.page, let h = hud as? FeedingHUD else { return nil }
+      switch p.mode {
+      case .pick: return MenuSwipe("feed", p.index, h.swipeItems)
+      case .confirm(let i): return MenuSwipe("feedAnswer", i, h.swipeItems)
+      default: return nil
+      }
+    case let m as TunnelPrompt:
+      guard let p = m.page, let h = hud as? TunnelHUD else { return nil }
+      return MenuSwipe(id, p.cursor, h.swipeItems)
+    case let m as Lottery:
+      guard let p = m.page, let h = hud as? LotteryHUD else { return nil }
+      return MenuSwipe(id, p.choice, h.swipeItems)
+    case let m as BerryBlender:
+      guard let p = m.page, let h = hud as? BerryBlenderHUD else { return nil }
+      return MenuSwipe(id, p.choice, h.swipeItems)
+    case let m as Hatch:
+      guard let p = m.page, let h = hud as? HatchHUD else { return nil }
+      return MenuSwipe(id, p.choice, h.swipeItems)
+    case let m as ContestGallery:
+      guard let p = m.page else { return nil }
+      let frames = Dictionary(uniqueKeysWithValues: p.answers.indices.map { ($0, p.answer($0, in: hud.bounds)) })
+      return MenuSwipe(id, Int(p.state.choice), frames: frames)
+    case let m as MauvilleMan:
+      if let p = m.page { return MenuSwipe("mauville\(p.mode)", p.cursor, count: p.total) }
+    case let m as Verdanturf:
+      if m.cursor >= 0 { return MenuSwipe("topics", m.cursor, count: m.topics.count) }
+    case let m as NavPages:
+      if let p = m.page, p.menu || p.listing {
+        return MenuSwipe("nav\(p.kind)", p.cursor, count: p.count)
+      }
+    default: break
+    }
+    return nil
+  }
+
   var replacesBattleHUD: Bool {
     owner is LearnMove || owner is Evolution || owner is DexEntry || owner is BerryCase
   }

@@ -65,6 +65,7 @@ final class GameController: UIViewController, UIAdaptivePresentationControllerDe
   private var away = 0  // Frames since they last did
   private var pendingMenuTap: MenuChoice?
   private var swipeOrigin: MenuChoice?
+  private var menuTravel: MenuSwipe.Travel?
   private var menuStep: (choice: MenuChoice, direction: Int32)?
   private let onward = TouchOnward()  // Answers a tap wherever a passive screen has no button
   private var plated = false  // Only the way to the original picture is shown, over a panel or a battle
@@ -377,6 +378,7 @@ final class GameController: UIViewController, UIAdaptivePresentationControllerDe
   }
   private func letGo() {
     swipeOrigin = nil
+    menuTravel = nil
     pendingMenuTap = nil
     menuStep = nil
     controls.stick.release()
@@ -840,6 +842,12 @@ final class GameController: UIViewController, UIAdaptivePresentationControllerDe
       }
       // The field pilot rebuilds the pad on every emulated tick. Inject a
       // single edge afterwards, only if the original menu still owns input.
+      if unclaimedTicks != 0 || game.pad.keys | game.pad.digital | game.pad.taps != 0 {
+        menuTravel = nil
+        swipeOrigin = nil
+      } else if menuTravel != nil {
+        game.pad.taps = travelKey()
+      }
       if let step = menuStep {
         menuStep = nil
         if unclaimedTicks == 0, game.pad.keys | game.pad.digital | game.pad.taps == 0,
@@ -1190,6 +1198,8 @@ extension GameController: UIGestureRecognizerDelegate {
   }
 
   func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+    // A fresh touch takes priority over any remaining movement.
+    menuTravel = nil
     if gestureRecognizer is UIPanGestureRecognizer {
       swipeOrigin = nil
       guard touch.type == .direct, gestureRecognizer.numberOfTouches == 0,
@@ -1235,17 +1245,111 @@ extension GameController: UIGestureRecognizerDelegate {
     return menuChoice != nil && list.isDescendant(of: view)
   }
 
+  // Geometry comes from the current HUD after layout, including landscape,
+  // compact sheets and reordered partner cards. Indices stay cartridge indices.
+  private func navigation(_ choice: MenuChoice) -> MenuSwipe? {
+    guard let game else { return nil }
+    switch choice {
+    case .start(let p): return MenuSwipe("start\(p.rows)", p.cursor, startHUD.swipeItems)
+    case .answer(let p):
+      return MenuSwipe("dialogue\(p.menu)/\(p.labels)", Int(p.choice), dialogueHUD.swipeItems)
+    case .party(let p):
+      if let pocket = p.pocket {
+        return MenuSwipe("gift\(pocket.index)", p.cursor, count: pocket.count)
+      }
+      if p.list {
+        return MenuSwipe("team\(p.mode)/\(p.switching)", p.cursor, partyHUD.swipeCards)
+      }
+      return MenuSwipe("party\(p.mode)/\(p.selected)/\(p.actions)", p.cursor, partyHUD.swipeItems)
+    case .bag(let p):
+      if let notice = p.notice {
+        if notice.question {
+          return MenuSwipe("bagAnswer\(notice.mode)/\(notice.item)", notice.choice, bagHUD.swipeAnswers)
+        }
+        if notice.mode == BagTarget {
+          return MenuSwipe("recipient\(notice.item)", notice.cursor, count: notice.members.count)
+        }
+        return nil
+      }
+      if p.list { return MenuSwipe("pocket\(p.pocket)", p.cursor, count: p.count) }
+      return MenuSwipe("item\(p.cursor)/\(p.actions)", p.selected, bagHUD.swipeItems,
+        route: p.actions.count == 2 ? .vertical : .grid)
+    case .shop(let p):
+      switch p.mode {
+      case MarketCounter: return MenuSwipe("counter", p.cursor, marketHUD.swipeItems)
+      case MarketBrowse: return MenuSwipe("stock", p.cursor, count: p.rows.count)
+      case MarketConfirm: return MenuSwipe("buy\(p.cursor)", p.choice, marketHUD.swipeAnswers)
+      default: return nil
+      }
+    case .summary(let p):
+      if p.detail { return MenuSwipe("moves\(p.slot)/\(p.tab)", p.cursor, summaryHUD.swipeItems) }
+      return MenuSwipe("summary\(p.tab)", p.slot, count: p.count)
+    case .storage(let p):
+      guard p.mode != StorageBrowse, p.mode != StoragePicker else { return nil }
+      return MenuSwipe("storage\(p.mode)/\(p.labels)", p.cursor, storageHUD.swipeItems)
+    case .book:
+      guard let p = game.dialogue.book.state, !p.detail else { return nil }
+      if p.menu >= 0 { return MenuSwipe("shortcut", Int(p.menu), count: 4) }
+      return MenuSwipe("dex\(p.order)", Int(p.cursor), count: Int(p.count))
+    case .tactics(let p):
+      return MenuSwipe("tactics\(p.mode)/\(p.owner)", p.cursor, tacticsHUD.swipeItems,
+        ids: p.choices.map(\.index), route: p.mode == .target ? .cycle : .grid)
+    case .pair:
+      guard let p = game.pair.page else { return nil }
+      let route: MenuSwipe.Route = p.mode == .target ? .cycle :
+        (p.mode == .prompt || p.mode == .replacement ? .vertical : .grid)
+      return MenuSwipe("pair\(p.mode)/\(p.owner)", p.cursor, pairHUD.swipeItems,
+        ids: p.options.map(\.index), route: route)
+    case .battle:
+      guard let e = (game.profile as? EmeraldProfile)?.encounter else { return nil }
+      let route: MenuSwipe.Route = e.mode == 1 ? .horizontal : e.mode >= 4 ? .grid : .vertical
+      return MenuSwipe("battle\(e.mode)", Int(e.cursor), encounterHUD.swipeItems, route: route)
+    case .clock(_, let cursor):
+      guard game.clock.state?.mode == BedroomClockConfirm else { return nil }
+      return MenuSwipe("clock", cursor, clockHUD.swipeItems)
+    case .opening: return openingHUD.swipeMenu
+    case .panel: return game.panels.navigation(in: sheets)
+    default: return nil
+    }
+  }
+
+  private func travelKey() -> Int32 {
+    guard var travel = menuTravel else { return 0 }
+    guard let choice = menuChoice, let live = navigation(choice),
+      let key = travel.pulse(live) else {
+      menuTravel = nil
+      swipeOrigin = nil
+      return 0
+    }
+    menuTravel = live.cursor == travel.goal && swipeOrigin == nil ? nil : travel
+    return key
+  }
+
   @objc private func navigateMenu(_ pan: UIPanGestureRecognizer) {
     pendingMenuTap = nil
-    defer {
-      if pan.state == .ended || pan.state == .cancelled || pan.state == .failed { swipeOrigin = nil }
+    if pan.state == .cancelled || pan.state == .failed {
+      swipeOrigin = nil
+      menuTravel = nil
+      return
     }
-    guard pan.state == .began || pan.state == .changed || pan.state == .ended,
-      let choice = swipeOrigin, let key = MenuSwipe.direction(pan.translation(in: view))
-    else { return }
-    swipeOrigin = nil  // Consume the gesture even if the selection has changed.
-    guard choice == menuChoice else { return }
-    menuStep = (choice, key)
+    defer { if pan.state == .ended { swipeOrigin = nil } }
+    guard let choice = swipeOrigin else { return }
+    let distance = pan.translation(in: view)
+    if menuTravel != nil {
+      menuTravel?.extend(distance)
+      return
+    }
+    guard let key = MenuSwipe.direction(distance) else { return }
+    guard choice == menuChoice else { swipeOrigin = nil; return }
+    if let start = navigation(choice), let goal = start.destination(key, steps: 1) {
+      menuTravel = MenuSwipe.Travel(start: start, direction: key, goal: goal)
+      menuTravel?.extend(distance)
+    } else {
+      // Preserve game-specific controls such as changing bag pockets,
+      // adjusting quantities, map movement and keyboard page switches.
+      swipeOrigin = nil
+      menuStep = (choice, key)
+    }
   }
 
   @objc private func confirmMenu(_ tap: UITapGestureRecognizer) {

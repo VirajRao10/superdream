@@ -83,6 +83,19 @@ final class TouchOnward: UIControl {
 // A dimmer blocks the controls underneath it, but is itself empty space.
 final class MenuBackdrop: UIControl {}
 
+extension MenuSwipe {
+  @MainActor init(_ scope: String, _ cursor: Int, _ items: [UIView],
+    ids: [Int]? = nil, route: Route = .vertical
+  ) {
+    var frames = [Int: CGRect]()
+    for (i, view) in items.enumerated() where !view.isHidden && !view.bounds.isEmpty {
+      guard ids?.indices.contains(i) != false else { continue }
+      frames[ids?[i] ?? i] = view.frame
+    }
+    self.init(scope, cursor, frames: frames, route: route)
+  }
+}
+
 // Use screen coordinates, matching Pad.digital. A short drag or an
 // ambiguous diagonal should neither confirm nor choose a direction.
 struct MenuSwipe {
@@ -91,6 +104,129 @@ struct MenuSwipe {
     guard max(x, y) >= 24, max(x, y) >= 1.2 * min(x, y) else { return nil }
     if x > y { return translation.x > 0 ? 16 : 32 }
     return translation.y > 0 ? 128 : 64
+  }
+
+  // A short flick has a generous single-step range. Measure displacement
+  // from touch-down so sampling rate and emulation speed cannot add steps.
+  static func steps(_ translation: CGPoint) -> Int {
+    guard direction(translation) != nil else { return 0 }
+    return 1 + Int(min(5, (max(abs(translation.x), abs(translation.y)) - 24) / 72))
+  }
+
+  enum Route { case vertical, horizontal, grid, cycle }
+  let scope: String
+  let cursor: Int
+  let frames: [Int: CGRect]
+  let route: Route
+  let count: Int
+
+  init(_ scope: String, _ cursor: Int, frames: [Int: CGRect], route: Route = .vertical) {
+    self.scope = scope
+    self.cursor = cursor
+    self.frames = frames
+    self.route = route
+    count = 0
+  }
+
+  // Scrollable lists include off-screen entries without allocating a frame
+  // per item. Their perpendicular axis keeps the cartridge's page controls.
+  init(_ scope: String, _ cursor: Int, count: Int) {
+    self.scope = scope
+    self.cursor = cursor
+    self.count = count
+    frames = [:]
+    route = .vertical
+  }
+
+  func destination(_ key: Int32, steps: Int) -> Int? {
+    guard steps > 0 else { return nil }
+    let horizontal = key == 16 || key == 32
+    let sign = key == 16 || key == 128 ? 1 : -1
+    if count > 0 {
+      guard !horizontal, (0..<count).contains(cursor) else { return nil }
+      return max(0, min(count - 1, cursor + sign * steps))
+    }
+    guard frames[cursor] != nil else { return nil }
+    var index = cursor
+    for _ in 0..<steps {
+      guard let from = frames[index] else { break }
+      var best: (index: Int, score: CGFloat)?
+      for (i, to) in frames where i != index {
+        let dx = to.midX - from.midX, dy = to.midY - from.midY
+        let along = CGFloat(sign) * (horizontal ? dx : dy)
+        let across = abs(horizontal ? dy : dx)
+        // Reject sideways drift in staggered columns. Match an incomplete
+        // final row to the nearest column, with deterministic tie breaking.
+        let span = horizontal ? min(from.width, to.width) : min(from.height, to.height)
+        guard along >= span * 0.45, along > 1 else { continue }
+        let score = along + across * 1.6
+        if let old = best, old.score < score || (old.score == score && old.index < i) { continue }
+        best = (i, score)
+      }
+      guard let best else { break }
+      index = best.index
+    }
+    return index
+  }
+
+  // Direction only. Re-read the live cursor after each edge. A visual
+  // neighbour may be several D-pad presses away in the cartridge.
+  func key(to goal: Int) -> Int32? {
+    guard cursor != goal else { return nil }
+    switch route {
+    case .vertical: return cursor < goal ? 128 : 64
+    case .horizontal: return cursor < goal ? 16 : 32
+    case .cycle: return 32
+    case .grid:
+      // Includes sparse bag commands and three-move grids.
+      var queue: [(Int, Int32)] = [(cursor, 0)]
+      var seen = Set([cursor])
+      for _ in 0..<frames.count {
+        guard !queue.isEmpty else { break }
+        let (i, first) = queue.removeFirst()
+        if i == goal { return first }
+        let neighbors: [(Int, Int32)] = [
+          (i - 2, 64), (i + 2, 128), (i ^ 1, i.isMultiple(of: 2) ? 16 : 32),
+        ]
+        for (next, key) in neighbors where frames[next] != nil && seen.insert(next).inserted {
+          queue.append((next, first == 0 ? key : first))
+        }
+      }
+      return nil
+    }
+  }
+
+  struct Travel {
+    let start: MenuSwipe
+    let direction: Int32
+    var goal: Int
+    var lastSent: Int?
+    var neutral = false
+    var budget = 48
+    var extent = 1
+
+    mutating func extend(_ translation: CGPoint) {
+      let n = MenuSwipe.steps(translation)
+      guard n > extent, MenuSwipe.direction(translation) == direction,
+        let next = start.destination(direction, steps: n) else { return }
+      extent = n
+      budget = 48
+      goal = next
+    }
+
+    mutating func pulse(_ live: MenuSwipe) -> Int32? {
+      guard live.scope == start.scope, live.route == start.route,
+        live.count == start.count, live.frames.keys == start.frames.keys, budget > 0
+      else { return nil }
+      if neutral { neutral = false; return 0 }
+      if live.cursor == goal { return 0 }
+      budget -= 1
+      if live.cursor == lastSent { return 0 }
+      guard let key = live.key(to: goal) else { return nil }
+      lastSent = live.cursor
+      neutral = true
+      return key
+    }
   }
 }
 

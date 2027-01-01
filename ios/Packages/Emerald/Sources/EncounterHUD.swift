@@ -410,6 +410,7 @@ private final class GrowthSheet: UIView {
 }
 
 final class EncounterHUD: UIView {
+  var swipeItems: [UIView] { keys }
   private let stopRecord = RecordStopButton(frame: .zero)
   private let growth = GrowthSheet()
   private let score = ArenaScoreView(), scorePaper = Brush()

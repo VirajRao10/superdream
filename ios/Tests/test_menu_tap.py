@@ -20,6 +20,95 @@ precondition(key(-3, -27) == 64 && key(7, 45) == 128)
 """
         subprocess.run(["swift", "-"], input=program, text=True, check=True)
 
+    def test_distance_and_visible_neighbors(self):
+        controls = (SOURCE / "TouchControls.swift").read_text()
+        swipe = controls[controls.index("struct MenuSwipe"):controls.index("struct MenuTapArea")]
+        program = "import CoreGraphics\n" + swipe + """
+func grid(_ columns: Int, _ count: Int) -> [Int: CGRect] {
+  var frames: [Int: CGRect] = [:]
+  for i in 0..<count {
+    frames[i] = CGRect(x: i % columns * 160, y: i / columns * 60, width: 156, height: 56)
+  }
+  return frames
+}
+for (y, n) in [(0, 0), (23, 0), (24, 1), (80, 1), (96, 2), (168, 3), (600, 6)] {
+  precondition(MenuSwipe.steps(CGPoint(x: 0, y: -y)) == n)
+  precondition(MenuSwipe.steps(CGPoint(x: y, y: 1)) == n)
+}
+let square = grid(2, 4)
+func party(_ i: Int) -> MenuSwipe { MenuSwipe("party", i, frames: square) }
+for (key, result) in [(16, [1,1,3,3]), (32, [0,0,2,2]), (64, [0,1,0,1]), (128, [2,3,2,3])] {
+  for i in 0..<4 {
+    precondition(party(i).destination(Int32(key), steps: 1) == result[i])
+  }
+}
+// A downward step on the action sheet crosses two cartridge rows.
+// It waits for real cursor movement and never emits A.
+var trip = MenuSwipe.Travel(start: party(0), direction: 128, goal: 2)
+precondition(trip.pulse(party(0)) == 128)
+precondition(trip.pulse(party(0)) == 0)
+precondition(trip.pulse(party(0)) == 0)
+precondition(trip.pulse(party(1)) == 128)
+precondition(trip.pulse(party(2)) == 0)
+precondition(trip.pulse(MenuSwipe("other", 2, frames: square)) == nil)
+// The Start menu fills columns top to bottom in landscape.
+let split = MenuSwipe("start", 0, frames: [0:square[0]!, 1:square[2]!, 2:square[1]!, 3:square[3]!])
+precondition(split.destination(16, steps: 1) == 2)
+precondition(split.destination(128, steps: 3) == 1)
+let stock = MenuSwipe("stock", 9, count: 40)
+var list = MenuSwipe.Travel(start: stock, direction: 64, goal: 8)
+list.extend(CGPoint(x: 2, y: -170))
+precondition(list.goal == 6)
+list.extend(CGPoint(x: 2, y: -170))
+precondition(list.goal == 6)
+list.extend(CGPoint(x: 2, y: 350))
+precondition(list.goal == 6)
+for i in [9,8,7] {
+  precondition(list.pulse(MenuSwipe("stock", i, count: 40)) == 64)
+  precondition(list.pulse(MenuSwipe("stock", i, count: 40)) == 0)
+}
+precondition(list.pulse(MenuSwipe("stock", 6, count: 40)) == 0)
+precondition(stock.destination(16, steps: 1) == nil)
+precondition(MenuSwipe("sell", 1, count: 4).destination(64, steps: 6) == 0)
+let wide = grid(4,4)
+let battle = MenuSwipe("battle", 1, frames: wide, route: .grid)
+precondition(battle.destination(16, steps: 1) == 2)
+let hole = MenuSwipe("moves", 1, frames: grid(2,3), route: .grid)
+precondition(hole.key(to: 2) == 32)
+let bag = MenuSwipe("bag", 0, frames: [0:square[0]!, 2:square[1]!, 3:square[2]!], route: .grid)
+precondition(bag.key(to: 3) == 128)
+let answers = MenuSwipe("answer", 1, frames: grid(2,2))
+precondition(answers.destination(32, steps: 2) == 0 && answers.key(to: 0) == 64)
+"""
+        subprocess.run(["swift", "-"], input=program, text=True, check=True)
+
+
+    def test_party_sheet_layouts(self):
+        controls = (SOURCE / "TouchControls.swift").read_text()
+        swipe = controls[controls.index("struct MenuSwipe"):controls.index("struct MenuTapArea")]
+        party = (SOURCE / "PartyHUD.swift").read_text()
+        sheet = party[party.index("private struct PartySheet"):party.index("final class PartyHUD")]
+        program = "import CoreGraphics\n" + swipe + sheet + """
+for (width, height) in [(402, 778), (748, 304), (264, 540)] {
+  for count in 2...8 {
+    let area = CGRect(x: 0, y: 0, width: width, height: height)
+    let sheet = PartySheet(area, commands: count, question: count == 2, lines: 0, hasSubject: true)
+    let frames = Dictionary(uniqueKeysWithValues: sheet.rows.enumerated().map { ($0, $1) })
+    let columns = count == 2 || (count > 3 && width >= 286) ? 2 : 1
+    for i in 0..<count {
+      let start = MenuSwipe("commands", i, frames: frames)
+      if columns == 2 && i % 2 == 0 && i + 1 < count {
+        precondition(start.destination(16, steps: 1) == i + 1)
+      }
+      if columns == 2 && i % 2 == 1 { precondition(start.destination(32, steps: 1) == i - 1) }
+      if i + columns < count { precondition(start.destination(128, steps: 1) == i + columns) }
+      if i >= columns { precondition(start.destination(64, steps: 1) == i - columns) }
+    }
+  }
+}
+"""
+        subprocess.run(["swift", "-"], input=program, text=True, check=True)
+
     def test_mart(self):
         # Use the real shop input handlers with small synthetic cartridge pages.
         controls = (SOURCE / "TouchControls.swift").read_text()

@@ -231,6 +231,7 @@ private final class BagRecipientRow: UIControl {
 }
 
 private final class BagPromptView: UIView {
+  var swipeAnswers: [UIView] { [yes, no] }
   private let title = caption(bagType(28))
   private let units = caption(.monospacedDigitSystemFont(ofSize: 21, weight: .heavy))
   private let item = UIImageView(), slash = CAShapeLayer()
@@ -483,6 +484,8 @@ private final class BagPromptView: UIView {
 }
 
 final class BagHUD: UIView {
+  var swipeItems: [UIView] { commands }
+  var swipeAnswers: [UIView] { prompt.swipeAnswers }
   private let inventory = UIView(), prompt = BagPromptView()
   private let titles = ["Items", "Poké Balls", "TMs & HMs", "Berries", "Key Items"]
   private let symbols = [
