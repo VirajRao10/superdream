@@ -409,7 +409,7 @@ final class EmeraldPanels {
       guard let p = m.page, let h = hud as? DexSearchHUD else { return nil }
       switch p.mode {
       case DexOptions: return MenuSwipe("filter\(p.field)", p.choice, h.swipeItems)
-      case DexResults: return MenuSwipe("results", p.cursor, count: p.count)
+      case DexResults: return MenuSwipe("results", p.cursor, count: p.count, route: .paged)
       case DexShortcuts: return MenuSwipe("resultsMenu", p.menu, count: 5)
       default: return nil
       }

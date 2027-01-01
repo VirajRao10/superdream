@@ -66,6 +66,7 @@ final class GameController: UIViewController, UIAdaptivePresentationControllerDe
   private var pendingMenuTap: MenuChoice?
   private var swipeOrigin: MenuChoice?
   private var menuTravel: MenuSwipe.Travel?
+  private var menuDrag = MenuSwipe.Drag()
   private var menuStep: (choice: MenuChoice, direction: Int32)?
   private let onward = TouchOnward()  // Answers a tap wherever a passive screen has no button
   private var plated = false  // Only the way to the original picture is shown, over a panel or a battle
@@ -1201,6 +1202,8 @@ extension GameController: UIGestureRecognizerDelegate {
     // A fresh touch takes priority over any remaining movement.
     menuTravel = nil
     if gestureRecognizer is UIPanGestureRecognizer {
+      menuDrag = MenuSwipe.Drag()
+      menuStep = nil
       swipeOrigin = nil
       guard touch.type == .direct, gestureRecognizer.numberOfTouches == 0,
         let choice = menuChoice, !UIAccessibility.isVoiceOverRunning else { return false }
@@ -1290,7 +1293,7 @@ extension GameController: UIGestureRecognizerDelegate {
     case .book:
       guard let p = game.dialogue.book.state, !p.detail else { return nil }
       if p.menu >= 0 { return MenuSwipe("shortcut", Int(p.menu), count: 4) }
-      return MenuSwipe("dex\(p.order)", Int(p.cursor), count: Int(p.count))
+      return MenuSwipe("dex\(p.order)", Int(p.cursor), count: Int(p.count), route: .paged)
     case .tactics(let p):
       return MenuSwipe("tactics\(p.mode)/\(p.owner)", p.cursor, tacticsHUD.swipeItems,
         ids: p.choices.map(\.index), route: p.mode == .target ? .cycle : .grid)
@@ -1325,31 +1328,59 @@ extension GameController: UIGestureRecognizerDelegate {
     return key
   }
 
+  // Controls without a list of frames (for example a quantity picker)
+  // can keep steering across value changes, but never into a new prompt.
+  private func sameControl(_ a: MenuChoice, _ b: MenuChoice) -> Bool {
+    switch (a, b) {
+    case let (.shop(x), .shop(y)):
+      return x.mode == y.mode && x.cursor == y.cursor
+    case let (.panel(.sell(x)), .panel(.sell(y))):
+      return x.mode == y.mode && x.pocket == y.pocket && x.cursor == y.cursor
+    case let (.bag(x), .bag(y)):
+      return x.pocket == y.pocket && x.notice?.mode == y.notice?.mode && x.cursor == y.cursor
+    case let (.grid(x), .grid(y)):
+      return x.split(separator: "/").prefix(2) == y.split(separator: "/").prefix(2)
+    case let (.storage(x), .storage(y)):
+      return x.mode == y.mode && x.box == y.box && x.area == y.area
+    case let (.panel(.panel(x, lhs)), .panel(.panel(y, rhs))):
+      return x == y && lhs.split(separator: "/").first == rhs.split(separator: "/").first
+    default: return a == b
+    }
+  }
+
   @objc private func navigateMenu(_ pan: UIPanGestureRecognizer) {
     pendingMenuTap = nil
     if pan.state == .cancelled || pan.state == .failed {
       swipeOrigin = nil
       menuTravel = nil
+      menuStep = nil
       return
     }
     defer { if pan.state == .ended { swipeOrigin = nil } }
-    guard let choice = swipeOrigin else { return }
-    let distance = pan.translation(in: view)
-    if menuTravel != nil {
-      menuTravel?.extend(distance)
+    guard let origin = swipeOrigin, let choice = menuChoice else {
+      swipeOrigin = nil
+      menuTravel = nil
       return
     }
-    guard let key = MenuSwipe.direction(distance) else { return }
-    guard choice == menuChoice else { swipeOrigin = nil; return }
-    if let start = navigation(choice), let goal = start.destination(key, steps: 1) {
-      menuTravel = MenuSwipe.Travel(start: start, direction: key, goal: goal)
-      menuTravel?.extend(distance)
-    } else {
-      // Preserve game-specific controls such as changing bag pockets,
-      // adjusting quantities, map movement and keyboard page switches.
+    let live = navigation(choice)
+    guard let motion = menuDrag.move(pan.translation(in: view), grid: live?.isGrid == true)
+    else { return }
+    if menuTravel == nil && !sameControl(origin, choice) {
       swipeOrigin = nil
-      menuStep = (choice, key)
+      return
     }
+    if let live {
+      var travel = menuTravel ?? MenuSwipe.Travel(live)
+      if travel.move(motion, on: live) {
+        menuTravel = travel
+        return
+      }
+    }
+    // Preserve native pocket switching, quantity, map and keyboard controls.
+    // A diagonal can only be resolved by a visible grid, never as a raw key.
+    guard [16, 32, 64, 128].contains(motion.direction), sameControl(origin, choice) else { return }
+    menuTravel = nil
+    menuStep = (choice, motion.direction)
   }
 
   @objc private func confirmMenu(_ tap: UITapGestureRecognizer) {

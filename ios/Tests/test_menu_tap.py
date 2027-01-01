@@ -31,50 +31,81 @@ func grid(_ columns: Int, _ count: Int) -> [Int: CGRect] {
   }
   return frames
 }
-for (y, n) in [(0, 0), (23, 0), (24, 1), (80, 1), (96, 2), (168, 3), (600, 6)] {
-  precondition(MenuSwipe.steps(CGPoint(x: 0, y: -y)) == n)
-  precondition(MenuSwipe.steps(CGPoint(x: y, y: 1)) == n)
+func stroke(_ x: CGFloat, _ y: CGFloat) -> Int {
+  var drag = MenuSwipe.Drag()
+  return drag.move(CGPoint(x: x, y: y), grid: false)?.steps ?? 0
 }
+for (y, n) in [(0, 0), (23, 0), (24, 1), (80, 1), (96, 2), (168, 3), (600, 6)] {
+  precondition(stroke(0, -CGFloat(y)) == n && stroke(CGFloat(y), 1) == n)
+}
+var drag = MenuSwipe.Drag()
+func slide(_ y: Int) -> MenuSwipe.Motion? { drag.move(CGPoint(x: 0, y: y), grid: false) }
+precondition(slide(-60)?.direction == 64)
+precondition(slide(-59) == nil && slide(-60) == nil && slide(-38) == nil)
+precondition(slide(-30)?.direction == 128 && slide(-56)?.direction == 64)
+precondition(slide(-22)?.direction == 128 && slide(44)?.steps == 1)
+var slow = MenuSwipe.Drag()
+var sum = 0
+for y in 1...600 { sum += slow.move(CGPoint(x: 0, y: y), grid: false)?.steps ?? 0 }
+precondition(sum == stroke(0, 600))
+precondition(slow.move(CGPoint(x: 0, y: 570), grid: false)?.direction == 64)
 let square = grid(2, 4)
 func party(_ i: Int) -> MenuSwipe { MenuSwipe("party", i, frames: square) }
-for (key, result) in [(16, [1,1,3,3]), (32, [0,0,2,2]), (64, [0,1,0,1]), (128, [2,3,2,3])] {
+precondition(party(0).isGrid && !MenuSwipe("row", 0, frames: grid(4,4)).isGrid)
+for (key, result) in [(16, [1,1,3,3]), (32, [0,0,2,2]), (64, [3,1,0,1]), (128, [2,3,2,0])] {
   for i in 0..<4 {
     precondition(party(i).destination(Int32(key), steps: 1) == result[i])
   }
 }
-// A downward step on the action sheet crosses two cartridge rows.
-// It waits for real cursor movement and never emits A.
-var trip = MenuSwipe.Travel(start: party(0), direction: 128, goal: 2)
+for (x,y,i,j) in [(38,30,0,3), (-32,40,1,2), (44,-40,2,1), (-48,-33,3,0)] {
+  let key = MenuSwipe.direction(CGPoint(x: x, y: y), grid: true)!
+  precondition(party(i).destination(key, steps: 1) == j)
+}
+func moved(_ menu: MenuSwipe, _ key: Int32, _ steps: Int = 1) -> MenuSwipe.Travel {
+  var trip = MenuSwipe.Travel(menu)
+  precondition(trip.move(.init(direction: key, steps: steps, turning: true), on: menu))
+  return trip
+}
+var trip = moved(party(0), 128)
 precondition(trip.pulse(party(0)) == 128)
 precondition(trip.pulse(party(0)) == 0)
 precondition(trip.pulse(party(0)) == 0)
 precondition(trip.pulse(party(1)) == 128)
 precondition(trip.pulse(party(2)) == 0)
 precondition(trip.pulse(MenuSwipe("other", 2, frames: square)) == nil)
-// The Start menu fills columns top to bottom in landscape.
+func native(_ i: Int) -> MenuSwipe { MenuSwipe("moves", i, frames: square, route: .grid) }
+var cross = moved(native(0), 144)
+precondition(cross.goal == 3 && cross.pulse(native(0)) == 128)
+precondition(cross.pulse(native(2)) == 0 && cross.pulse(native(2)) == 16)
+precondition(cross.pulse(native(3)) == 0)
+precondition(cross.move(.init(direction: 96, steps: 1, turning: true), on: native(3)))
+precondition(cross.goal == 0)
 let split = MenuSwipe("start", 0, frames: [0:square[0]!, 1:square[2]!, 2:square[1]!, 3:square[3]!])
 precondition(split.destination(16, steps: 1) == 2)
 precondition(split.destination(128, steps: 3) == 1)
-let stock = MenuSwipe("stock", 9, count: 40)
-var list = MenuSwipe.Travel(start: stock, direction: 64, goal: 8)
-list.extend(CGPoint(x: 2, y: -170))
+func stock(_ i: Int) -> MenuSwipe { MenuSwipe("stock", i, count: 40) }
+var list = moved(stock(9), 64, 3)
 precondition(list.goal == 6)
-list.extend(CGPoint(x: 2, y: -170))
-precondition(list.goal == 6)
-list.extend(CGPoint(x: 2, y: 350))
-precondition(list.goal == 6)
-for i in [9,8,7] {
-  precondition(list.pulse(MenuSwipe("stock", i, count: 40)) == 64)
-  precondition(list.pulse(MenuSwipe("stock", i, count: 40)) == 0)
-}
-precondition(list.pulse(MenuSwipe("stock", 6, count: 40)) == 0)
-precondition(stock.destination(16, steps: 1) == nil)
-precondition(MenuSwipe("sell", 1, count: 4).destination(64, steps: 6) == 0)
+precondition(list.pulse(stock(9)) == 64 && list.pulse(stock(8)) == 0)
+precondition(list.move(.init(direction: 128, steps: 1, turning: true), on: stock(8)))
+precondition(list.goal == 9 && list.pulse(stock(8)) == 128)
+precondition(stock(9).destination(16, steps: 1) == nil)
+precondition(stock(0).destination(64, steps: 1) == 39)
+precondition(stock(39).destination(128, steps: 1) == 0)
+precondition(stock(1).destination(64, steps: 6) == 0)
+var wrap = moved(stock(0), 64)
+precondition(wrap.pulse(stock(0)) == 64 && wrap.pulse(stock(39)) == 0)
+precondition(wrap.pulse(stock(39)) == 0)
+var clipped = moved(stock(39), 128)
+precondition(clipped.pulse(stock(39)) == 128)
+for _ in 0..<4 { precondition(clipped.pulse(stock(39)) == 0) }
+precondition(clipped.pulse(stock(39)) == 64)
+precondition(MenuSwipe("dex", 0, count: 386, route: .paged).key(to: 385) == 16)
 let wide = grid(4,4)
 let battle = MenuSwipe("battle", 1, frames: wide, route: .grid)
 precondition(battle.destination(16, steps: 1) == 2)
 let hole = MenuSwipe("moves", 1, frames: grid(2,3), route: .grid)
-precondition(hole.key(to: 2) == 32)
+precondition(hole.key(to: 2) == 32 && hole.destination(144, steps: 1) == 1)
 let bag = MenuSwipe("bag", 0, frames: [0:square[0]!, 2:square[1]!, 3:square[2]!], route: .grid)
 precondition(bag.key(to: 3) == 128)
 let answers = MenuSwipe("answer", 1, frames: grid(2,2))
@@ -99,6 +130,7 @@ for (width, height) in [(402, 778), (748, 304), (264, 540)] {
       let start = MenuSwipe("commands", i, frames: frames)
       if columns == 2 && i % 2 == 0 && i + 1 < count {
         precondition(start.destination(16, steps: 1) == i + 1)
+        if i + 3 < count { precondition(start.destination(144, steps: 1) == i + 3) }
       }
       if columns == 2 && i % 2 == 1 { precondition(start.destination(32, steps: 1) == i - 1) }
       if i + columns < count { precondition(start.destination(128, steps: 1) == i + columns) }
