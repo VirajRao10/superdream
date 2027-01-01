@@ -67,6 +67,7 @@ final class GameController: UIViewController, UIAdaptivePresentationControllerDe
   private var swipeOrigin: MenuChoice?
   private var menuTravel: MenuSwipe.Travel?
   private var menuDrag = MenuSwipe.Drag()
+  private var betweenButtons = false
   private var menuStep: (choice: MenuChoice, direction: Int32)?
   private let onward = TouchOnward()  // Answers a tap wherever a passive screen has no button
   private var plated = false  // Only the way to the original picture is shown, over a panel or a battle
@@ -382,6 +383,7 @@ final class GameController: UIViewController, UIAdaptivePresentationControllerDe
     menuTravel = nil
     pendingMenuTap = nil
     menuStep = nil
+    betweenButtons = false
     controls.stick.release()
     controls.cross.release()
     touch.drop()
@@ -933,25 +935,39 @@ final class GameController: UIViewController, UIAdaptivePresentationControllerDe
     // Never the new battle display over the cartridge's own.
     if let emerald { ArcadeStage.approaching(emerald.mapID) }
     let plain = game.original
-    pairHUD.update(plain ? nil : game.pair)
-    encounterHUD.update(plain || game.pair.active || game.panels.replacesBattleHUD ? nil : emerald?.encounter)
+    let moving = crossingHUD()
+    betweenButtons = moving != nil
+    if moving !== pairHUD {
+      pairHUD.update(plain ? nil : game.pair)
+    }
+    if moving !== encounterHUD {
+      encounterHUD.update(plain || game.pair.active || game.panels.replacesBattleHUD ? nil : emerald?.encounter)
+    }
     let showFieldHUD = !plain && game.field && encounterHUD.isHidden && !game.panels.visible
     locationHUD.update(showFieldHUD && !game.pair.active)
     hillWatch.update(showFieldHUD)
     dialogueHUD.update(game.field && encounterHUD.isHidden ? game.dialogue : nil)
-    startHUD.update(game.field && encounterHUD.isHidden ? game.dialogue.startMenu : nil)
+    if moving !== startHUD {
+      startHUD.update(game.field && encounterHUD.isHidden ? game.dialogue.startMenu : nil)
+    }
     // Closing a menu still cancels tracking and releases held buttons.
     // Skip only repeat clears in the same session, never an active page.
     let empty = !game.original && !game.hasMenuPage
     if !empty || clearedMenus !== game {
-      partyHUD.update(game.original ? nil : game.dialogue.party)
-      bagHUD.update(game.original ? nil : game.dialogue.bag)
+      if moving !== partyHUD {
+        partyHUD.update(game.original ? nil : game.dialogue.party)
+      }
+      if moving !== bagHUD {
+        bagHUD.update(game.original ? nil : game.dialogue.bag)
+      }
       marketHUD.update(game.original ? nil : game.dialogue.market, field: game.field)
       bookHUD.update(game.original ? nil : game.dialogue.book)
       storageHUD.update(game.original ? nil : game.dialogue.storage)
       for hud in [marketHUD, bookHUD, storageHUD] as [UIView] { arrive(hud) }
       trainerCardHUD.update(game.original ? nil : game.dialogue.trainerCard)
-      tacticsHUD.update(game.original ? nil : game.dialogue.tactics)
+      if moving !== tacticsHUD {
+        tacticsHUD.update(game.original ? nil : game.dialogue.tactics)
+      }
       summaryHUD.update(game.original ? nil : game.dialogue.summary)
       clearedMenus = empty ? game : nil
     }
@@ -1224,7 +1240,8 @@ extension GameController: UIGestureRecognizerDelegate {
     }
     let anotherFinger = pendingMenuTap != nil && gestureRecognizer.numberOfTouches > 0
     pendingMenuTap = nil
-    guard !anotherFinger, touch.type == .direct, let choice = menuChoice else { return false }
+    guard !anotherFinger, !betweenButtons, touch.type == .direct, let choice = menuChoice
+    else { return false }
     // A control may claim a larger hit region than its visible bounds.
     var hit = touch.view
     while let child = hit, child !== view {
@@ -1316,6 +1333,20 @@ extension GameController: UIGestureRecognizerDelegate {
     }
   }
 
+  private func crossingHUD() -> UIView? {
+    guard let travel = menuTravel, let choice = menuChoice, let live = navigation(choice),
+      travel.betweenButtons(live) else { return nil }
+    switch choice {
+    case .start: return startHUD
+    case .pair: return pairHUD
+    case .battle: return encounterHUD
+    case .party: return partyHUD
+    case .bag: return bagHUD
+    case .tactics: return tacticsHUD
+    default: return nil
+    }
+  }
+
   private func travelKey() -> Int32 {
     guard var travel = menuTravel else { return 0 }
     guard let choice = menuChoice, let live = navigation(choice),
@@ -1363,7 +1394,8 @@ extension GameController: UIGestureRecognizerDelegate {
       return
     }
     let live = navigation(choice)
-    guard let motion = menuDrag.move(pan.translation(in: view), grid: live?.isGrid == true)
+    guard let motion = menuDrag.move(pan.translation(in: view), grid: live?.isGrid == true,
+      velocity: pan.velocity(in: view))
     else { return }
     if menuTravel == nil && !sameControl(origin, choice) {
       swipeOrigin = nil

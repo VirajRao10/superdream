@@ -1284,7 +1284,7 @@
     },
     "ios/Packages/Emerald/Sources/App.swift": {
       "license": "PolyForm-Noncommercial-1.0.0",
-      "sha256": "d427d7c0ce9235f386b1f7d6a484a53b54a86ca9739e1b8e5156e923e198b937",
+      "sha256": "957800ef90be0db383c259fa3863305401e393e855d45283f9f63df095b1d4d6",
       "source": "ios/Packages/Emerald/Sources/App.swift"
     },
     "ios/Packages/Emerald/Sources/Apprentice.h": {
@@ -4824,7 +4824,7 @@
     },
     "ios/Packages/Emerald/Sources/TouchControls.swift": {
       "license": "PolyForm-Noncommercial-1.0.0",
-      "sha256": "fa1577f2928350bfcc1161f5b8637bfa1f74adda8cf15a8b13ec5ecac41016c3",
+      "sha256": "d3147d206a52f0330fcf951db135f00f64f75d8d542518502b379ba1e2a4b5f7",
       "source": "ios/Packages/Emerald/Sources/TouchControls.swift"
     },
     "ios/Packages/Emerald/Sources/TouchInk.swift": {
@@ -5414,7 +5414,7 @@
     },
     "ios/Tests/test_menu_tap.py": {
       "license": "PolyForm-Noncommercial-1.0.0",
-      "sha256": "19ce1213a427ec945c4cd7f42509cdd58051762e3bcb91a95f344f95d14dcebd",
+      "sha256": "74600b421603881b128ee4b106fc4e9fefc877c0b3d016aeb4fd1bb93d56a68a",
       "source": "ios/Tests/test_menu_tap.py"
     },
     "ios/Tests/test_pack_download.py": {

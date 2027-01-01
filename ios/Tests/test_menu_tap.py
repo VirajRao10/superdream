@@ -35,7 +35,7 @@ func stroke(_ x: CGFloat, _ y: CGFloat) -> Int {
   var drag = MenuSwipe.Drag()
   return drag.move(CGPoint(x: x, y: y), grid: false)?.steps ?? 0
 }
-for (y, n) in [(0, 0), (23, 0), (24, 1), (80, 1), (96, 2), (168, 3), (600, 6)] {
+for (y, n) in [(0, 0), (23, 0), (24, 1), (80, 1), (96, 2), (168, 3), (600, 9)] {
   precondition(stroke(0, -CGFloat(y)) == n && stroke(CGFloat(y), 1) == n)
 }
 var drag = MenuSwipe.Drag()
@@ -93,6 +93,21 @@ precondition(stock(9).destination(16, steps: 1) == nil)
 precondition(stock(0).destination(64, steps: 1) == 39)
 precondition(stock(39).destination(128, steps: 1) == 0)
 precondition(stock(1).destination(64, steps: 6) == 0)
+var fastWrap = moved(stock(0), 64, 8)
+precondition(fastWrap.goal == 39)
+precondition(fastWrap.move(.init(direction: 64, steps: 2, turning: false), on: stock(39)))
+precondition(fastWrap.goal == 39)
+precondition(fastWrap.move(.init(direction: 128, steps: 1, turning: true), on: stock(39)))
+precondition(fastWrap.goal == 0)
+precondition(moved(party(0), 64, 4).goal == 3)
+precondition(moved(party(3), 128, 4).goal == 0)
+var stalled = moved(stock(3), 128)
+var presses: [Int32] = []
+for _ in 0..<18 {
+  guard let key = stalled.pulse(stock(3)) else { break }
+  if key != 0 { presses.append(key) }
+}
+precondition(presses == [128,128] && stalled.pulse(stock(3)) == nil)
 var wrap = moved(stock(0), 64)
 precondition(wrap.pulse(stock(0)) == 64 && wrap.pulse(stock(39)) == 0)
 precondition(wrap.pulse(stock(39)) == 0)
@@ -113,6 +128,103 @@ precondition(answers.destination(32, steps: 2) == 0 && answers.key(to: 0) == 64)
 """
         subprocess.run(["swift", "-"], input=program, text=True, check=True)
 
+
+    def test_acceleration(self):
+        controls = (SOURCE / "TouchControls.swift").read_text()
+        swipe = controls[controls.index("struct MenuSwipe"):controls.index("struct MenuTapArea")]
+        program = "import CoreGraphics\n" + swipe + """
+func travel(_ distance: Int, _ speed: CGFloat, _ pieces: Int, grid: Bool = false) -> Int {
+  var drag = MenuSwipe.Drag(), steps = 0
+  for i in 1...pieces {
+    let point = CGPoint(x: 0, y: CGFloat(distance * i) / CGFloat(pieces))
+    let motion = drag.move(point, grid: grid, velocity: CGPoint(x: 0, y: speed))
+    steps += motion?.steps ?? 0
+    precondition(drag.move(point, grid: grid, velocity: CGPoint(x: 0, y: 3000)) == nil)
+  }
+  return steps
+}
+for n in [1, 3, 12, 24, 48, 144] {
+  precondition(travel(23, 3000, n) == 0 && travel(40, 3000, n) == 1)
+  precondition(travel(144, 200, n) == 2)
+  precondition(travel(144, 1000, n) == 4)
+  precondition(travel(144, 1800, n) == 6)
+  precondition(travel(144, 1800, n, grid: true) == 4)
+  precondition(travel(500, 3000, n) == 10)
+}
+var drag = MenuSwipe.Drag()
+let brisk = CGPoint(x: 2000, y: 0)
+precondition(drag.move(CGPoint(x: 90, y: 0), grid: false, velocity: brisk)?.steps == 3)
+let reversed = drag.move(CGPoint(x: 30, y: 0), grid: false, velocity: brisk)
+precondition(reversed?.steps == 1 && reversed?.direction == 32)
+precondition(drag.move(CGPoint(x: 0, y: 0), grid: false, velocity: .zero) == nil)
+precondition(drag.move(CGPoint(x: -6, y: 0), grid: false, velocity: .zero)?.steps == 1)
+precondition(travel(80, .nan, 1) == 1 && travel(80, .infinity, 1) == 1)
+"""
+        subprocess.run(["swift", "-"], input=program, text=True, check=True)
+
+    def test_landscape_start_and_battle(self):
+        controls = (SOURCE / "TouchControls.swift").read_text()
+        swipe = controls[controls.index("struct MenuSwipe"):controls.index("struct MenuTapArea")]
+        start = (SOURCE / "StartHUD.swift").read_text()
+        layout = start[start.index("    let columns ="):start.index("\n  }\n\n  func update")]
+        layout = layout.replace("page.rows.indices", "0..<count").replace("buttons[i].frame", "frames[i]")
+        program = "import CoreGraphics\n" + swipe + """
+struct Caption { var frame = CGRect.zero }
+func start(_ count: Int, _ i: Int, _ height: CGFloat = 240) -> MenuSwipe {
+  let space = CGRect(x: 88, y: 59, width: 526, height: height)
+  let head: CGFloat = 0
+  var caption = Caption(), frames = [Int: CGRect]()
+""" + layout + """
+  return MenuSwipe("start", i, frames: frames)
+}
+for count in 6...8 {
+  let rows = (count + 1) / 2
+  for i in 0..<count {
+    let page = start(count, i)
+    precondition(page.isGrid)
+    precondition(page.destination(16, steps: 1) == (i + rows < count ? i + rows : i))
+    precondition(page.destination(32, steps: 1) == (i >= rows ? i - rows : i))
+    if i + 1 < count && i != rows - 1 { precondition(page.destination(128, steps: 1) == i + 1) }
+    if i > 0 && i != rows { precondition(page.destination(64, steps: 1) == i - 1) }
+  }
+  precondition(start(count, 0).destination(144, steps: 1) == rows + 1)
+}
+let first = start(7, 0)
+var trip = MenuSwipe.Travel(first)
+precondition(trip.move(.init(direction: 16, steps: 1, turning: true), on: first))
+for i in 0...3 {
+  precondition(trip.pulse(start(7, i)) == 128)
+  precondition(trip.betweenButtons(start(7, i + 1)) == (i < 3))
+  precondition(trip.pulse(start(7, i + 1)) == 0)
+}
+precondition(trip.pulse(start(7, 4)) == 0)
+precondition(trip.pulse(start(7, 4, 600)) == nil)
+// A single visible row still uses the original two-column cursor.
+let strip = Dictionary(uniqueKeysWithValues: (0..<4).map {
+  ($0, CGRect(x: $0 * 185, y: 222, width: 175, height: 62))
+})
+func battle(_ i: Int) -> MenuSwipe { MenuSwipe("battle", i, frames: strip, route: .grid) }
+var cross = MenuSwipe.Travel(battle(1))
+precondition(cross.move(.init(direction: 16, steps: 1, turning: true), on: battle(1)))
+precondition(cross.goal == 2 && cross.pulse(battle(1)) == 128)
+precondition(cross.betweenButtons(battle(3)))
+var reverse = cross
+precondition(reverse.move(.init(direction: 32, steps: 1, turning: true), on: battle(3)))
+precondition(reverse.goal == 1)
+precondition(cross.pulse(battle(3)) == 0 && cross.pulse(battle(3)) == 32)
+precondition(!cross.betweenButtons(battle(2)))
+// A centered third option overlaps both columns. A missing fourth does not.
+var cards = [0: CGRect(x: 0, y: 0, width: 300, height: 44),
+             1: CGRect(x: 300, y: 0, width: 300, height: 44),
+             2: CGRect(x: 150, y: 44, width: 300, height: 44)]
+for i in [0,1] {
+  precondition(MenuSwipe("tactics", i, frames: cards).destination(128, steps: 1) == 2)
+}
+cards[2]?.origin.x = 0
+precondition(MenuSwipe("tactics", 1, frames: cards).destination(128, steps: 1) == 1)
+precondition(MenuSwipe("tactics", 1, frames: cards).destination(160, steps: 1) == 2)
+"""
+        subprocess.run(["swift", "-"], input=program, text=True, check=True)
 
     def test_party_sheet_layouts(self):
         controls = (SOURCE / "TouchControls.swift").read_text()
