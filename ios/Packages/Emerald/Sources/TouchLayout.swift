@@ -16,7 +16,7 @@ extension Layout {
 }
 
 struct TouchLayout {
-  let thumb: CGRect     // where a thumb raises the stick
+  let thumb: CGRect     // stable Move target for accessibility and rehearsals
   let action, menu, item, library, original: CGPoint
   let speed: CGPoint
   /// Reserve space for navigation and speed controls even when the
