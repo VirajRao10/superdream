@@ -3159,7 +3159,7 @@
     },
     "ios/Packages/Emerald/Sources/MoveCamera.swift": {
       "license": "PolyForm-Noncommercial-1.0.0",
-      "sha256": "df686cc14dded6bb9e76f5ee5822a9db747a8eba54792430e9fa8d25d9ca0cd6",
+      "sha256": "790967d72234c183179e6c3f938067edb69198a51938ccc7d601f94cc9ad7c52",
       "source": "ios/Packages/Emerald/Sources/MoveCamera.swift"
     },
     "ios/Packages/Emerald/Sources/MoveCameraFinish.swift": {
@@ -4339,7 +4339,7 @@
     },
     "ios/Packages/Emerald/Sources/Renderer.swift": {
       "license": "PolyForm-Noncommercial-1.0.0",
-      "sha256": "e055b60e9fe3f6bcfa25de6dd1bae1d4eb4d10457275bc77d7fbe2b15f388c99",
+      "sha256": "2b0c100a7b949e70ef16e53ebf3f95b7f25f04c4999179aec280effccf0df2ff",
       "source": "ios/Packages/Emerald/Sources/Renderer.swift"
     },
     "ios/Packages/Emerald/Sources/RescueRig.swift": {
@@ -5381,6 +5381,11 @@
       "license": "MIT",
       "sha256": "792e283c334c339e95a72b16bf437afce388e14f9a63df96e3166900a7c9ebcd",
       "source": "ios/Tests/ContentStoreProbe.swift"
+    },
+    "ios/Tests/test_battle_camera.py": {
+      "license": "MIT",
+      "sha256": "b10fb3c23253c21b59923f238d02ee1f3121e2697d00ad89cb9fb7b486554b90",
+      "source": "ios/Tests/test_battle_camera.py"
     },
     "ios/Tests/test_content_store.py": {
       "license": "MIT",

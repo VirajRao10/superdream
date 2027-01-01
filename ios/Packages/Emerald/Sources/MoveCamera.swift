@@ -9,15 +9,50 @@ struct BattleLens {
   var center: SIMD3<Float>
   var values: SIMD4<Float>  // azimuth, incline, roll, half height
 
-  // `pace` above one is for bodies thrown faster than a calm move follows.
+  // Ease the rate-limited guide a second time. A sudden change in subject
+  // can move the guide at full speed, but the lens accelerates into the pan
+  // and coasts to a stop. The two stages never overshoot a stationary goal.
+  private(set) var guideCenter: SIMD3<Float>?
+  private(set) var guideValues: SIMD4<Float>?
+
   mutating func follow(_ previous: BattleLens, pace: Float = 1) {
-    let dt = Float(tick - previous.tick)
-    guard dt >= 0, dt <= 10, abs(aspect - previous.aspect) < 0.24 else { return }
-    let response = 1 - powf(0.68, dt * pace)
-    let radial = center - previous.center
-    center = previous.center + radial * min(response, 0.15 * dt * pace / max(0.001, length(radial)))
-    let limit = SIMD4<Float>(0.032, 0.024, 0.016, 0.061) * (dt * pace)
-    values = previous.values + simd_clamp((values - previous.values) * response, -limit, limit)
+    let ticks = tick - previous.tick
+    guard (0...10).contains(ticks), abs(aspect - previous.aspect) < 0.24 else { return }
+    guard ticks > 0 else { self = previous; return }
+    let response = 1 - powf(0.62, pace)
+    let limit = SIMD4<Float>(0.032, 0.024, 0.016, 0.061) * pace
+    let goal = center
+    var framing = values
+    var point = previous.guideCenter ?? previous.center
+    var guide = previous.guideValues ?? previous.values
+    let turn = framing.x - guide.x
+    framing.x = guide.x + atan2(sin(turn), cos(turn))
+    center = previous.center
+    values = previous.values
+    // Run once per cartridge tick, including when a display frame was missed.
+    for _ in 0..<ticks {
+      let delta = goal - point
+      point += delta * min(response, 0.15 * pace / max(0.001, length(delta)))
+      guide += simd_clamp((framing - guide) * response, -limit, limit)
+      center += (point - center) * response
+      values += (guide - values) * response
+    }
+    guideCenter = point
+    guideValues = guide
+  }
+
+  // Draw one cartridge tick behind the simulation, even when a refresh
+  // spans two ticks. A pose swap need not interrupt a continuous pan.
+  func between(_ before: BattleLens, fraction: Float) -> BattleLens? {
+    let gap = tick - before.tick
+    guard (1...3).contains(gap), abs(before.aspect - aspect) < 0.1,
+      fraction >= 0, fraction < 1 else { return nil }
+    let back = (1 - fraction) / Float(gap)
+    var result = self
+    result.aspect += (before.aspect - aspect) * back
+    result.center += (before.center - center) * back
+    result.values += (before.values - values) * back
+    return result
   }
 }
 
@@ -1339,8 +1374,7 @@ extension Encounter {
       slope -= 0.030 * strain
       let punch = hit < 0 ? 0 : sin(.pi * smooth(hit, 0, 17))
       size *= 1 - 0.054 * punch
-      if !leer { roll += side * push * (0.046 - 0.084 * cross) + side * 0.023 * punch }
-      center.y += 0.028 * punch * sin(hit * 0.72)
+      if !leer { roll += side * push * (0.025 - 0.046 * cross) + side * 0.011 * punch }
       if beat.knockout && !beat.detonates {
         let late: Float = beat.move == .dragonRage ? 23 : 0
         let fade = smooth(hit, 21 + late, 53 + late * 0.6) * (1 - smooth(hit, 63 + late * 0.5, 89))
