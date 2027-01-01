@@ -1895,6 +1895,18 @@ private extension OpeningInk {
       return b
     }
 
+    var highlightedChoice: String? {
+      guard mode == OpeningMenu || mode == OpeningTrainer || mode == OpeningConfirm,
+        let state = session?.page?.state, state.ready
+      else { return nil }
+      let i = Int(state.cursor)
+      guard targets.indices.contains(i), !targets[i].isHidden, targets[i].isEnabled else { return nil }
+      return "\(mode)/\(i)/\(targets[i].accessibilityLabel ?? "")"
+    }
+    func confirmChoice() {
+      if let state = session?.page?.state { session?.select(Int(state.cursor)) }
+    }
+
     private func lift() {
       session?.press(false)
       pressed = nil

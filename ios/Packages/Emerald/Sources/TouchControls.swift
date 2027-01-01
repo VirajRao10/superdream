@@ -80,6 +80,33 @@ final class TouchOnward: UIControl {
   }
 }
 
+// A dimmer blocks the controls underneath it, but is itself empty space.
+final class MenuBackdrop: UIControl {}
+
+struct MenuTapArea {
+  static func clear(_ point: CGPoint, in safe: CGRect, controls: [CGRect]) -> Bool {
+    guard safe.contains(point), point.y >= safe.minY + 60 else { return false }
+    return !controls.contains { $0.insetBy(dx: -20, dy: -20).contains(point) }
+  }
+
+  static func allows(_ point: CGPoint, in root: UIView) -> Bool {
+    var controls = [CGRect]()
+    func collect(_ parent: UIView) {
+      for child in parent.subviews.reversed() where !child.isHidden && child.alpha > 0.01 {
+        if child is MenuBackdrop { break }
+        if child is UIControl && child.isUserInteractionEnabled {
+          let rect = child.convert(child.bounds, to: root)
+          if rect.intersects(root.bounds) { controls.append(rect) }
+        } else if child.isUserInteractionEnabled {
+          collect(child)
+        }
+      }
+    }
+    collect(root)
+    return clear(point, in: root.bounds.inset(by: root.safeAreaInsets), controls: controls)
+  }
+}
+
 /// Everything a thumb needs while Emerald is a place instead of a screen.
 final class TouchControls: UIView {
   let pilot = TouchPilot()

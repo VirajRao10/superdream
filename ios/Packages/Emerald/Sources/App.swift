@@ -63,6 +63,7 @@ final class GameController: UIViewController, UIAdaptivePresentationControllerDe
   }()
   private var living = false  // The touch controls own the pad
   private var away = 0  // Frames since they last did
+  private var pendingMenuTap: MenuChoice?
   private let onward = TouchOnward()  // Answers a tap wherever a passive screen has no button
   private var plated = false  // Only the way to the original picture is shown, over a panel or a battle
   private var lapse = 0
@@ -211,6 +212,10 @@ final class GameController: UIViewController, UIAdaptivePresentationControllerDe
     view.addSubview(screen)
     view.addSubview(controls)
     view.addSubview(touch)
+    let menuTap = UITapGestureRecognizer(target: self, action: #selector(confirmMenu(_:)))
+    menuTap.cancelsTouchesInView = false
+    menuTap.delegate = self
+    view.addGestureRecognizer(menuTap)
     onward.isHidden = true
     onward.isAccessibilityElement = true
     onward.accessibilityIdentifier = "Continue"
@@ -319,9 +324,10 @@ final class GameController: UIViewController, UIAdaptivePresentationControllerDe
     }
     touch.advance = { [weak self] down in
       guard let self, let dialogue = game?.dialogue else { return }
-      if dialogue.startMenu.page != nil {
-        if down { touch.pilot.tap(2) }
-      } else if dialogue.page != nil {
+      // Menu taps are handled on release, after checking the highlighted choice.
+      guard dialogue.startMenu.page == nil, (dialogue.page?.choice ?? -1) < 0,
+        game?.hasMenuPage != true else { return }
+      if dialogue.page != nil {
         dialogue.press(down)
       } else if down {
         touch.pilot.answer()  // Nothing native is listening. Never a dead end.
@@ -1091,6 +1097,88 @@ extension GameController: ShelfCamera {
     if target != next {
       target = next
       link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: Float(next), preferred: Float(next))
+    }
+  }
+}
+
+extension GameController: UIGestureRecognizerDelegate {
+  // Retain the whole choice until release. A new menu can reuse the same
+  // row number or button while the finger is still on the glass.
+  private enum MenuChoice: Equatable {
+    case start(StartMenuPage), answer(DialoguePage), party(PartyPage), bag(BagPage)
+    case shop(MarketPage), pair(UInt64, Int), battle(String), opening(String)
+  }
+
+  private var menuChoice: MenuChoice? {
+    guard native, let game, !game.usesClassicVideo, !game.panels.visible,
+      presentedViewController == nil, onward.isHidden, renderer?.transform.active != true,
+      [storageHUD, bookHUD, trainerCardHUD, tacticsHUD, summaryHUD].allSatisfy({ $0.isHidden })
+    else { return nil }
+    let dialogue = game.dialogue
+    if !partyHUD.isHidden {
+      guard let p = dialogue.party.page, !p.departing, p.interactiveRoster || p.mode == .question
+        || p.mode == .choosingMove || p.mode == .browse else { return nil }
+      return .party(p)
+    }
+    if !bagHUD.isHidden {
+      guard let p = dialogue.bag.page, p.ready, p.notice == nil || p.notice?.question == true
+      else { return nil }
+      return .bag(p)
+    }
+    if !marketHUD.isHidden {
+      guard let p = dialogue.market.page, p.ready, !p.talking else { return nil }
+      return .shop(p)
+    }
+    if !pairHUD.isHidden {
+      guard let p = game.pair.page, p.options.contains(where: { $0.index == p.cursor }) else { return nil }
+      return .pair(game.pair.generation, p.cursor)
+    }
+    if !encounterHUD.isHidden { return encounterHUD.highlightedCommand.map(MenuChoice.battle) }
+    if !openingHUD.isHidden { return openingHUD.highlightedChoice.map(MenuChoice.opening) }
+    if !startHUD.isHidden, let p = dialogue.startMenu.page, !p.departing { return .start(p) }
+    if !dialogueHUD.isHidden, let p = dialogue.page, p.choice >= 0 { return .answer(p) }
+    return nil
+  }
+
+  func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+    let anotherFinger = pendingMenuTap != nil && gestureRecognizer.numberOfTouches > 0
+    pendingMenuTap = nil
+    guard !anotherFinger, touch.type == .direct, let choice = menuChoice else { return false }
+    // A control may claim a larger hit region than its visible bounds.
+    var hit = touch.view
+    while let child = hit, child !== view {
+      if child is UIControl && !(child is MenuBackdrop) { return false }
+      hit = child.superview
+    }
+    guard MenuTapArea.allows(touch.location(in: view), in: view) else { return false }
+    pendingMenuTap = choice
+    return true
+  }
+
+  @objc private func confirmMenu(_ tap: UITapGestureRecognizer) {
+    defer { pendingMenuTap = nil }
+    guard let game, let choice = pendingMenuTap, choice == menuChoice,
+      MenuTapArea.allows(tap.location(in: view), in: view) else { return }
+    let dialogue = game.dialogue
+    switch choice {
+    case .start(let p): dialogue.startMenu.select(row: p.cursor)
+    case .answer(let p): dialogue.select(p.choice)
+    case .party(let p): dialogue.party.select(p.list && p.cursor == 7 ? -1 : p.cursor)
+    case .bag(let p):
+      if let notice = p.notice { dialogue.bag.select(.answer(notice.choice)) }
+      else { dialogue.bag.select(p.list ? .row(p.cursor) : .action(p.selected)) }
+    case .shop(let p):
+      switch p.mode {
+      case MarketCounter: dialogue.market.select(.counter(p.cursor))
+      case MarketBrowse: dialogue.market.select(.row(p.cursor))
+      case MarketConfirm: dialogue.market.select(.answer(p.choice))
+      case MarketQuantity: dialogue.market.select(.review)
+      default: break
+      }
+    case .pair(_, let cursor): game.pair.select(.choice(cursor))
+    case .battle:
+      if let event = (game.profile as? EmeraldProfile)?.encounter { event.select(Int(event.cursor)) }
+    case .opening: openingHUD.confirmChoice()
     }
   }
 }

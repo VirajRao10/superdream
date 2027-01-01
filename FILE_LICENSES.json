@@ -1284,7 +1284,7 @@
     },
     "ios/Packages/Emerald/Sources/App.swift": {
       "license": "PolyForm-Noncommercial-1.0.0",
-      "sha256": "cec0e208501ce391206ed4622a458a6003b10f83edc1b9dcef733e11ed351507",
+      "sha256": "eebd8f6a2b0e9128661b82230ba9b5d5e4e5a43900afdddd27957fdc9f8d97f6",
       "source": "ios/Packages/Emerald/Sources/App.swift"
     },
     "ios/Packages/Emerald/Sources/Apprentice.h": {
@@ -1399,7 +1399,7 @@
     },
     "ios/Packages/Emerald/Sources/BagHUD.swift": {
       "license": "PolyForm-Noncommercial-1.0.0",
-      "sha256": "b79411a5d455b778048c1d3dbd8f898d0ae609ff57e8a0d1bbf38278ddf9fb6c",
+      "sha256": "76d16ef31d116befc35716ef5f8c37098d298a067a4c64a01d6c642cd746a3f4",
       "source": "ios/Packages/Emerald/Sources/BagHUD.swift"
     },
     "ios/Packages/Emerald/Sources/BagIcon.h": {
@@ -2199,7 +2199,7 @@
     },
     "ios/Packages/Emerald/Sources/EncounterHUD.swift": {
       "license": "PolyForm-Noncommercial-1.0.0",
-      "sha256": "53f93cc3a602030ad50706b93b96205ffccbf275ab60fe072d1f7194c187cd40",
+      "sha256": "71006594a85ab5b9ce7c0e30bf24bf900bf43144d69e5117ecdb3e2fda3a63b1",
       "source": "ios/Packages/Emerald/Sources/EncounterHUD.swift"
     },
     "ios/Packages/Emerald/Sources/Evolution.c": {
@@ -3994,7 +3994,7 @@
     },
     "ios/Packages/Emerald/Sources/Opening.swift": {
       "license": "PolyForm-Noncommercial-1.0.0",
-      "sha256": "fc383863bec3c928db8ae953c07a4fd1269bc1d246074d37763f2b9fc01109d2",
+      "sha256": "1dfb8c21be7a7b3b76d576e21125a5e8cafc0d54051a80eb5cc9e32723b7c9dd",
       "source": "ios/Packages/Emerald/Sources/Opening.swift"
     },
     "ios/Packages/Emerald/Sources/OpeningArt.swift": {
@@ -4119,7 +4119,7 @@
     },
     "ios/Packages/Emerald/Sources/PartyHUD.swift": {
       "license": "PolyForm-Noncommercial-1.0.0",
-      "sha256": "607849f61af69447b997754c33f025342e85c94705095c4830a5fcfd58fa5067",
+      "sha256": "fdc1f76ccb8db3dd9ef2ca792bd44f8e227440761310e454a3aa6705f8b5bbdb",
       "source": "ios/Packages/Emerald/Sources/PartyHUD.swift"
     },
     "ios/Packages/Emerald/Sources/PartyMenu.swift": {
@@ -4824,7 +4824,7 @@
     },
     "ios/Packages/Emerald/Sources/TouchControls.swift": {
       "license": "PolyForm-Noncommercial-1.0.0",
-      "sha256": "65549d0ccbe364bfa30916167f7017d93785dd7810233963b0bdfbe12d8aa966",
+      "sha256": "0f28f58e8e8d5b202e719c57746b2e21b22695e7159ac3a70ae5c7328e18aeaa",
       "source": "ios/Packages/Emerald/Sources/TouchControls.swift"
     },
     "ios/Packages/Emerald/Sources/TouchInk.swift": {
@@ -5386,6 +5386,11 @@
       "license": "MIT",
       "sha256": "fa0ac37c58d987e332d40135e32d786dd288468f7f6eb052286508dd1ab0e4e9",
       "source": "ios/Tests/test_content_store.py"
+    },
+    "ios/Tests/test_menu_tap.py": {
+      "license": "PolyForm-Noncommercial-1.0.0",
+      "sha256": "86a1b5ab45c3c9a3ad6555f12fcb18b3c4c87d0a7202a6e1e55f2f14c2ab99c4",
+      "source": "ios/Tests/test_menu_tap.py"
     },
     "ios/Tools/EMERALD-MODELS.md": {
       "license": "PolyForm-Noncommercial-1.0.0",
