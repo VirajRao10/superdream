@@ -310,6 +310,14 @@ final class GameController: UIViewController, UIAdaptivePresentationControllerDe
       }
     }
     controls.toggle = { [weak self] in self?.flip() }
+    for key in [controls.speed, touch.speed] {
+      key.addAction(UIAction { [weak self] _ in
+        guard let self, let game, renderer?.transform.active != true else { return }
+        game.fastForward.toggle()
+        controls.speed.showSpeed(game.fastForward)
+        touch.speed.showSpeed(game.fastForward)
+      }, for: .primaryActionTriggered)
+    }
     touch.library = { [weak self] in self?.showLibrary() }
     touch.flip = { [weak self] in self?.flip() }
     touch.camera = { [weak self] in self?.renderer?.camera ?? matrix_identity_float4x4 }
@@ -448,6 +456,8 @@ final class GameController: UIViewController, UIAdaptivePresentationControllerDe
       return renderer.ready(session)
     }
     game = session
+    controls.speed.showSpeed(false)
+    touch.speed.showSpeed(false)
     unclaimedTicks = 0
     waitingSince = nil
     preparation.stopAnimating()
@@ -779,7 +789,7 @@ final class GameController: UIViewController, UIAdaptivePresentationControllerDe
     guard let game, screen.bounds.width > 0 else { return }
     last = sender.timestamp
     let field = game.profile as? EmeraldProfile
-    let due = audio.clock.ticks(at: sender.timestamp, rate: game.rate)
+    let due = audio.clock.ticks(at: sender.timestamp, rate: game.rate, fastForward: game.fastForward)
     let resumedFrame = waitingSince != nil
     if resumedFrame {
       if game.pending {

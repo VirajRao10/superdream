@@ -134,6 +134,9 @@ final class Session {
   private(set) var profile: GameProfile?
   private(set) var cartridge: Cartridge
   private(set) var rate = 59.7275
+  var fastForward = false {
+    didSet { gameSetFastForward(fastForward) }
+  }
   // Presentation belongs to the game. A cold pipeline may delay its
   // display, but must never change that choice to the cartridge picture.
   var drawable: (() -> Bool)?
