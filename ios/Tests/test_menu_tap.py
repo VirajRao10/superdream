@@ -20,6 +20,52 @@ precondition(key(-3, -27) == 64 && key(7, 45) == 128)
 """
         subprocess.run(["swift", "-"], input=program, text=True, check=True)
 
+    def test_mart(self):
+        # Use the real shop input handlers with small synthetic cartridge pages.
+        controls = (SOURCE / "TouchControls.swift").read_text()
+        swipe = controls[controls.index("struct MenuSwipe"):controls.index("struct MenuTapArea")]
+        program = "import CoreGraphics\n" + swipe + """
+struct Pad { var keys: Int32 = 0, taps: Int32 = 0, digital: Int32 = 0 }
+let MarketCounter = 1, MarketBrowse = 2, MarketQuantity = 3, MarketConfirm = 4
+let SellBrowse = 5, SellQuantity = 6, SellConfirm = 7
+struct Page {
+  var mode: Int
+  var ready = true, talking = false, waiting = false
+  var cursor = 1, pocket = 0, choice = 0
+}
+"""
+        for file, name in [("Market", "MarketMenu"), ("SellMenu", "SellMenu")]:
+            text = (SOURCE / (file + ".swift")).read_text()
+            program += text[text.index("final class "):text.index("  private(set) var page")]
+            program += "  var page: Page?\n"
+            program += text[text.index("  private var target:"):text.index("  private var held =")]
+            program += "  var held = false, tapped = false, release = false, neutral = true\n"
+            i = text.index("  private func cancel()")
+            program += text[i:text.index("\n  }", i) + 4] + "\n"
+            i = text.index("  func input(_ pad:")
+            program += text[i:text.index("\n}", i) + 2] + "\n"
+        program += """
+let buy = MarketMenu(), sell = SellMenu()
+func verify(_ input: (Pad) -> Pad) {
+  for (x,y,key) in [(0,45,128), (0,-50,64), (-35,0,32), (50,0,16)] {
+    let edge = MenuSwipe.direction(CGPoint(x: x, y: y))!
+    precondition(input(Pad(taps: edge)).taps == Int32(key))
+    precondition(input(Pad()).taps == 0)
+  }
+  precondition(input(Pad(taps: 1)).taps == 1)
+  precondition(input(Pad()).taps == 0)
+}
+for mode in [MarketCounter, MarketBrowse, MarketQuantity, MarketConfirm] {
+  buy.page = Page(mode: mode)
+  verify(buy.input)
+}
+for mode in [SellBrowse, SellQuantity, SellConfirm] {
+  sell.page = Page(mode: mode)
+  verify(sell.input)
+}
+"""
+        subprocess.run(["swift", "-"], input=program, text=True, check=True)
+
     def test_buffers_and_cursor(self):
         controls = (SOURCE / "TouchControls.swift").read_text()
         area = controls[controls.index("struct MenuTapArea"):controls.index("  static func allows")]

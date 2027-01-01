@@ -1895,6 +1895,11 @@ private extension OpeningInk {
       return b
     }
 
+    var highlightedGrid: String? {
+      guard let s = session?.page?.state, s.ready, s.mode.keyboard || s.mode == OpeningOptions
+      else { return nil }
+      return "\(s.mode)/\(s.page)/\(s.cursor)/\(s.options)"
+    }
     var highlightedChoice: String? {
       guard mode == OpeningMenu || mode == OpeningTrainer || mode == OpeningConfirm,
         let state = session?.page?.state, state.ready
