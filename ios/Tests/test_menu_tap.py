@@ -8,6 +8,18 @@ SOURCE = Path(__file__).resolve().parents[1] / "Packages/Emerald/Sources"
 
 @unittest.skipUnless(SOURCE.exists(), "Emerald is absent from this edition")
 class MenuTap(unittest.TestCase):
+    def test_swipe(self):
+        controls = (SOURCE / "TouchControls.swift").read_text()
+        swipe = controls[controls.index("struct MenuSwipe"):controls.index("struct MenuTapArea")]
+        program = "import CoreGraphics\n" + swipe + """
+func key(_ x: CGFloat, _ y: CGFloat) -> Int32? { MenuSwipe.direction(CGPoint(x: x, y: y)) }
+precondition(key(0, 0) == nil && key(23, 0) == nil)
+precondition(key(32, 30) == nil && key(-40, 40) == nil)
+precondition(key(24, 0) == 16 && key(-70, 5) == 32)
+precondition(key(-3, -27) == 64 && key(7, 45) == 128)
+"""
+        subprocess.run(["swift", "-"], input=program, text=True, check=True)
+
     def test_buffers_and_cursor(self):
         controls = (SOURCE / "TouchControls.swift").read_text()
         area = controls[controls.index("struct MenuTapArea"):controls.index("  static func allows")]

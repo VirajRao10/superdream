@@ -83,6 +83,17 @@ final class TouchOnward: UIControl {
 // A dimmer blocks the controls underneath it, but is itself empty space.
 final class MenuBackdrop: UIControl {}
 
+// Use screen coordinates, matching Pad.digital. A short drag or an
+// ambiguous diagonal should neither confirm nor choose a direction.
+struct MenuSwipe {
+  static func direction(_ translation: CGPoint) -> Int32? {
+    let x = abs(translation.x), y = abs(translation.y)
+    guard max(x, y) >= 24, max(x, y) >= 1.2 * min(x, y) else { return nil }
+    if x > y { return translation.x > 0 ? 16 : 32 }
+    return translation.y > 0 ? 128 : 64
+  }
+}
+
 struct MenuTapArea {
   static func clear(_ point: CGPoint, in safe: CGRect, controls: [CGRect]) -> Bool {
     guard safe.contains(point), point.y >= safe.minY + 60 else { return false }

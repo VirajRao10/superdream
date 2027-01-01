@@ -64,6 +64,8 @@ final class GameController: UIViewController, UIAdaptivePresentationControllerDe
   private var living = false  // The touch controls own the pad
   private var away = 0  // Frames since they last did
   private var pendingMenuTap: MenuChoice?
+  private var swipeOrigin: MenuChoice?
+  private var menuStep: (choice: MenuChoice, direction: Int32)?
   private let onward = TouchOnward()  // Answers a tap wherever a passive screen has no button
   private var plated = false  // Only the way to the original picture is shown, over a panel or a battle
   private var lapse = 0
@@ -215,6 +217,13 @@ final class GameController: UIViewController, UIAdaptivePresentationControllerDe
     let menuTap = UITapGestureRecognizer(target: self, action: #selector(confirmMenu(_:)))
     menuTap.cancelsTouchesInView = false
     menuTap.delegate = self
+    let menuPan = UIPanGestureRecognizer(target: self, action: #selector(navigateMenu(_:)))
+    menuPan.maximumNumberOfTouches = 1
+    menuPan.delegate = self
+    // A drag starting on a row must cancel its touch-up action.
+    menuPan.cancelsTouchesInView = true
+    view.addGestureRecognizer(menuPan)
+    menuTap.require(toFail: menuPan)
     view.addGestureRecognizer(menuTap)
     onward.isHidden = true
     onward.isAccessibilityElement = true
@@ -367,6 +376,9 @@ final class GameController: UIViewController, UIAdaptivePresentationControllerDe
     renderer?.transform.flip(game, in: view) { [weak self] in self?.flip() }
   }
   private func letGo() {
+    swipeOrigin = nil
+    pendingMenuTap = nil
+    menuStep = nil
     controls.stick.release()
     controls.cross.release()
     touch.drop()
@@ -826,6 +838,15 @@ final class GameController: UIViewController, UIAdaptivePresentationControllerDe
         previousField = game.presentation
         previousMap = field?.mapID
       }
+      // The field pilot rebuilds the pad on every emulated tick. Inject a
+      // single edge afterwards, only if the original menu still owns input.
+      if let step = menuStep {
+        menuStep = nil
+        if unclaimedTicks == 0, game.pad.keys | game.pad.digital | game.pad.taps == 0,
+          step.choice == menuChoice {
+          game.pad.taps = step.direction
+        }
+      }
       if unclaimedTicks > 0 { game.pad = Pad() }
       game.tick()
       if game.awaitingPresentation {
@@ -1141,6 +1162,25 @@ extension GameController: UIGestureRecognizerDelegate {
   }
 
   func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+    if gestureRecognizer is UIPanGestureRecognizer {
+      swipeOrigin = nil
+      guard touch.type == .direct, gestureRecognizer.numberOfTouches == 0,
+        let choice = menuChoice, !UIAccessibility.isVoiceOverRunning else { return false }
+      // Accept rows and the gaps between them. The toolbar and system
+      // edges retain their own gestures, even when a menu is open.
+      let point = touch.location(in: view)
+      let safe = view.bounds.inset(by: view.safeAreaInsets)
+      guard safe.contains(point), point.y >= safe.minY + 60 else { return false }
+      var hit = touch.view
+      while let child = hit, child !== view {
+        if child is UIControl && (child.isDescendant(of: self.touch) || child.isDescendant(of: controls)) {
+          return false
+        }
+        hit = child.superview
+      }
+      swipeOrigin = choice
+      return true
+    }
     let anotherFinger = pendingMenuTap != nil && gestureRecognizer.numberOfTouches > 0
     pendingMenuTap = nil
     guard !anotherFinger, touch.type == .direct, let choice = menuChoice else { return false }
@@ -1153,6 +1193,31 @@ extension GameController: UIGestureRecognizerDelegate {
     guard MenuTapArea.allows(touch.location(in: view), in: view) else { return false }
     pendingMenuTap = choice
     return true
+  }
+
+  // The bag and party lists scroll their highlighted row into view.
+  // Let one swipe move that cursor even when it begins inside the list.
+  func gestureRecognizer(
+    _ gestureRecognizer: UIGestureRecognizer,
+    shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer
+  ) -> Bool {
+    guard gestureRecognizer is UIPanGestureRecognizer,
+      let list = otherGestureRecognizer.view as? UIScrollView,
+      otherGestureRecognizer === list.panGestureRecognizer else { return false }
+    return list.isDescendant(of: partyHUD) || list.isDescendant(of: bagHUD)
+  }
+
+  @objc private func navigateMenu(_ pan: UIPanGestureRecognizer) {
+    pendingMenuTap = nil
+    defer {
+      if pan.state == .ended || pan.state == .cancelled || pan.state == .failed { swipeOrigin = nil }
+    }
+    guard pan.state == .began || pan.state == .changed || pan.state == .ended,
+      let choice = swipeOrigin, let key = MenuSwipe.direction(pan.translation(in: view))
+    else { return }
+    swipeOrigin = nil  // Consume the gesture even if the selection has changed.
+    guard choice == menuChoice else { return }
+    menuStep = (choice, key)
   }
 
   @objc private func confirmMenu(_ tap: UITapGestureRecognizer) {
