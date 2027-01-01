@@ -5397,6 +5397,11 @@
       "sha256": "835c78e28cea1fa5e349698ad26d8a34edabd9cb71b58c3fd9d5f3774dfe44c6",
       "source": "ios/Tools/PACKS.md"
     },
+    "ios/Tools/RIDGE-AVATAR.md": {
+      "license": "MIT",
+      "sha256": "ced2182ab30a2f3327960ddee7ae2846917c273e4eb67de84187a57fa14bd1df",
+      "source": "ios/Tools/RIDGE-AVATAR.md"
+    },
     "ios/Tools/checkModels.swift": {
       "license": "PolyForm-Noncommercial-1.0.0",
       "sha256": "78b997b2999b706bbafe808157191c5e44b1d840511def9300f95ad9ae51dee6",
@@ -5456,6 +5461,26 @@
       "license": "MIT",
       "sha256": "49b6056b9d9da7f1e168bad8ee5d252464d0c107dc81ffa97114f55cc9135fab",
       "source": "ios/Tools/prism_pack.py"
+    },
+    "ios/Tools/ridge_avatar.py": {
+      "license": "PolyForm-Noncommercial-1.0.0",
+      "sha256": "51fea58c693417796c210e5f0f7977af17238b6aaabaeec0e8acd5ada5028aac",
+      "source": "ios/Tools/ridge_avatar.py"
+    },
+    "ios/Tools/ridge_rig.py": {
+      "license": "PolyForm-Noncommercial-1.0.0",
+      "sha256": "c540abd85866f2a08b2e37ee736f4c1f4c7c909b7e5d62e725930f7b94b1ed4e",
+      "source": "ios/Tools/ridge_rig.py"
+    },
+    "ios/Tools/ridge_sculpt.py": {
+      "license": "PolyForm-Noncommercial-1.0.0",
+      "sha256": "7cdfc1f3b0d9ce1735d87bad0e8483fb0c24a0be3522ea772c51f5ec5789b3b8",
+      "source": "ios/Tools/ridge_sculpt.py"
+    },
+    "ios/Tools/test_ridge_avatar.py": {
+      "license": "PolyForm-Noncommercial-1.0.0",
+      "sha256": "01892f95a7f4c6626a9da917c433c54df41d2eb694b80953fc6f4f584eec00e7",
+      "source": "ios/Tools/test_ridge_avatar.py"
     },
     "notices/blip_buf-LGPL-2.1.txt": {
       "license": "LGPL-2.1-or-later",
