@@ -1679,7 +1679,10 @@ final class Renderer {
       let weight =
         smooth(beat.age, 5, 91)
         * (1 - beat.resolve)
-      fy += (1 - fy) * 0.66 * weight
+      // On a phone the command deck consumes the lower part of the screen.
+      // Moving its edge changes both the projection and the stage fit on
+      // every frame. Keep the viewport fixed for ordinary portrait moves.
+      if w >= h || event.take != nil { fy += (1 - fy) * 0.66 * weight }
       if event.take != nil, !transform.active { (fx, fy) = (fx > 0.55 ? 1 : fx, 1) }
     }
     let width = w * Double(fx)

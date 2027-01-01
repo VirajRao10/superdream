@@ -386,6 +386,7 @@ struct BattleStage {
   ) {
     guard live else { return }
     let s = Self.lane(V2(center.x, center.z))
+    let portrait = event.calm ? 0 : 1 - smooth(aspect, 0.69, 1)
     let slide = offset(s)
     center.x += Self.axis.x * slide
     center.z += Self.axis.y * slide
@@ -395,6 +396,15 @@ struct BattleStage {
     // Leave the inserts on a single subject alone.
     let pair = event.shot.map { !$0.targetsSelf && $0.move != .tailWhip } ?? false
     let both = pair ? 1 : 1 - smooth(abs(s), 0.75, 1.45)
+    // Let the two-body fit enter and leave with the performance. Switching
+    // it on at the first announcement used to change zoom in a single tick.
+    var fitWeight: Float = 1
+    var anchor: Float = 0
+    if portrait > 0, let beat = event.shot, !beat.staged, !beat.collapse {
+      let action = smooth(beat.age, 0, 40) * (1 - beat.resolve)
+      fitWeight -= portrait * (1 - action)
+      if pair && !beat.knockout { anchor = portrait * action }
+    }
     let wide = smooth(aspect, 0.8, 1.7)
     let lane = atan2(-Self.axis.x, -Self.axis.y)
     let off = theta - lane
@@ -409,11 +419,28 @@ struct BattleStage {
     let orbit = smooth(abs(cos(off)), 0, 0.058)
     theta += turn * (0.35 + 0.65 * both) * orbit
     slope += min(0.3, 0.14 * (ratio - 1)) * both * (1 - 0.6 * wide)
-      + (busy ? 0.10 * both * (1 - wide) : 0)
+      + (busy ? 0.10 * both * fitWeight * (1 - wide) : 0)
     size *= 1 + min(0.42, (ratio - 1) * (0.20 + 0.10 * wide)) * both
     // The close-up follows the ball. Fitting both battlers here shifts it below the frame.
     if event.duel.capture != nil { return }
-    fit(aspect, both, lane, orbit, &center, &theta, slope, &size)
+    fit(aspect, both * fitWeight, lane, orbit, &center, &theta, slope, &size)
+    guard portrait > 0, event.inBattle, event.wallyIntro == nil, event.finish == nil else { return }
+    if anchor > 0 {
+      // Keep the resting marks in view as a fighter lunges and retreats.
+      // Only part of that short movement should be carried by the camera.
+      let middle = Self.origin + Self.axis * ((home.x + home.y) * 0.5)
+      let focus = V(middle.x, 0.68, middle.y)
+      center += (focus - center) * (0.50 * anchor)
+      theta += (-0.17 - theta) * (0.48 * anchor)
+      size += max(0, 1.93 / aspect - size) * (0.72 * anchor)
+    } else if event.sending && event.shot == nil {
+      // Give the trainer and ball room in the narrow frame. Ease out once
+      // the ball arrives, leaving the command view at its usual scale.
+      let weight = portrait * smooth(Float(event.releaseFrame), 0, 46)
+        * (1 - smooth(event.throwTime, 40, 85))
+      size *= 1 + 0.34 * weight
+      theta += (-0.12 - theta) * (0.50 * weight)
+    }
   }
 
   // Keep both whole. On a tall screen the near one stands low, the far one

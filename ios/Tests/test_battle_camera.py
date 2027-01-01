@@ -63,3 +63,69 @@ precondition(wrap.values.x > 3.13 && wrap.values.x < 3.16)
             swift.write_text(probe)
             subprocess.run(["swiftc", swift, "-o", folder/"probe"], check=True)
             subprocess.run([folder/"probe"], check=True, cwd=folder)
+
+    def test_portrait_framing(self):
+        # Exercise the stage fit on fixed marks without loading the renderer.
+        stage = (SOURCE / "BattleStage.swift").read_text()
+        fields = stage[stage.index("struct BattleStage {"):stage.index("  private(set) var view")]
+        lane = stage[stage.index("  static func lane("):stage.index("  // MARK: Timing")]
+        fit = stage[stage.index("  // MARK: Camera"):stage.index("  // MARK: Screen")]
+        probe = r"""
+import simd
+typealias V2 = SIMD2<Float>
+func smooth(_ x: Float, _ a: Float, _ b: Float) -> Float {
+  let t = min(1, max(0, (x - a) / (b - a)))
+  return t * t * (3 - 2 * t)
+}
+struct Encounter {
+  enum Move { case tackle, tailWhip }
+  struct Beat {
+    var age: Float = 0, resolve: Float = 0
+    var move = Move.tackle
+    var targetsSelf = false, staged = false, collapse = false, knockout = false
+  }
+  struct Duel { var capture: Int? }
+  var duel = Duel()
+  var shot: Beat?
+  var calm = false, inBattle = true, sending = false
+  var wallyIntro: Int?, finish: Int?
+  var releaseFrame = 0, throwTime: Float = 0
+}
+""" + fields + lane + fit + r"""
+  func offset(_ s: Float) -> Float { 0 }
+  static func sample(_ event: Encounter, _ aspect: Float) -> SIMD3<Float> {
+    var stage = BattleStage()
+    stage.live = true
+    stage.busy = event.shot != nil
+    stage.shift = V2(-0.75, 0.75)
+    stage.home = stage.shift
+    var focus = V(10, 0.61, 15)
+    var yaw: Float = -0.17, slope: Float = 0.46, size = max(1.34, 1.93 / aspect)
+    stage.compose(event, aspect: aspect, center: &focus, theta: &yaw, slope: &slope, size: &size)
+    return V(yaw, slope, size)
+  }
+}
+let idle = Encounter()
+var move = Encounter()
+move.shot = .init()
+let start = BattleStage.sample(idle, 0.636)
+precondition(BattleStage.sample(move, 0.636) == start)
+move.shot?.age = 80
+precondition(BattleStage.sample(move, 0.636) != start)
+move.shot?.resolve = 1
+precondition(BattleStage.sample(move, 0.636) == start)
+var send = Encounter()
+send.sending = true
+send.releaseFrame = 63
+send.throwTime = 23
+precondition(BattleStage.sample(send, 0.636).z > start.z)
+precondition(BattleStage.sample(send, 2.17) == BattleStage.sample(idle, 2.17))
+send.calm = true
+precondition(BattleStage.sample(send, 0.636) == start)
+"""
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            swift = folder / "main.swift"
+            swift.write_text(probe)
+            subprocess.run(["swiftc", swift, "-o", folder/"probe"], check=True)
+            subprocess.run([folder/"probe"], check=True, cwd=folder)

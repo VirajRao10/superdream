@@ -1423,9 +1423,12 @@ extension Encounter {
     if let swing = duel.capture?.swing, swing < 96, poses[410] != nil {
       let stand = stage.place(V3(Capture.stand.x, 0, Capture.stand.y))
       let target = stage.place(V3(11.04, 0, 14.22))
-      let follow = Curve.glide(swing, 18, 84)
-      let weight = Curve.glide(swing, 0, 22) * (1 - Curve.glide(swing, 64, 96))
-      let goal = stand + (target - stand) * (0.24 + 0.76 * follow)
+      // Start tracking a little earlier on narrow screens so the
+      // approach and the flight do not reverse the pan at release.
+      let narrow = 1 - smooth(aspect, 0.69, 1)
+      let follow = Curve.glide(swing, 18 - 9 * narrow, 84)
+      let weight = Curve.glide(swing, 0, 22 + 7 * narrow) * (1 - Curve.glide(swing, 64, 96))
+      let goal = stand + (target - stand) * (0.24 + 0.76 * follow + 0.10 * narrow * (1 - follow))
       let tall = Capture.height(self.foe.species)
       center += (goal + V3(0, 1.05 + 0.48 * tall * follow, 0) - center) * weight
       let wide = max(1.88, max(3.05 / aspect, 0.94 * tall))
