@@ -17,7 +17,33 @@ from personal_models import REVISION, TOOLS, regular, verify
 from prism_pack import require
 
 FIELD_MODES = (0, 1, 2, 3, 63, 111, 137, 191, 193)
-REPLACEMENTS = tuple(f"humans/{mode}" for mode in FIELD_MODES)
+# HumanCatalog shares these player slots when a base has no male rival.
+RIVAL_MODES = {100: 0, 101: 1, 102: 63, 103: 2, 104: 3}
+
+
+def preserve_rivals(base, layer):
+    """Give each missing rival slot the costume it resolved to before Ridge."""
+    paths = set()
+    for rival, mode in RIVAL_MODES.items():
+        name = f"humans/{rival}"
+        if (base / name / "scene.json").exists():
+            continue
+        src = base / "humans" / str(mode)
+        scene = json.loads((src / "scene.json").read_text())
+        require(scene["graphics"] == mode, "Unexpected fallback graphics")
+        scene["graphics"] = rival
+        for chunk in scene["chunks"]:
+            require(chunk["actor"] in (1, 400 + mode), "Unexpected fallback actor")
+            if chunk["actor"] != 1:
+                chunk["actor"] = 400 + rival
+        dest = layer / name
+        dest.mkdir(parents=True)
+        (dest / "scene.json").write_bytes(pack.encode(scene))
+        paths.add(f"{name}/scene.json")
+        for file in ["scene.bin", *(f"t{i}.png" for i in range(1, scene["textures"]))]:
+            shutil.copyfile(src / file, dest / file)
+            paths.add(f"{name}/{file}")
+    return paths
 
 
 def replace_actor(base, dest, new, actor, texture, *, grip=None):
@@ -123,14 +149,16 @@ def build(args):
         require(meta["generation"] == inventory["generation"], "The base does not match this checkout's supported generation")
         print("Generating original avatar geometry and poses…", file=sys.stderr, flush=True)
         create_layer(base, layer, pitch)
+        rival_files = preserve_rivals(base, layer)
+        replacements = [f"humans/{mode}" for mode in FIELD_MODES]
         layer_files = pack.scan(layer)
         allowed = {"scene.json", "scene.bin", "t11.png", "rescue/scene.json", "rescue/scene.bin", "rescue/t9.png"}
-        allowed.update(f"{name}/{file}" for name in REPLACEMENTS for file in ("scene.json", "scene.bin", "t1.png"))
-        require(set(layer_files) == allowed, "Unexpected overlay files")
-        expected = pack.compose(original, layer_files, (), REPLACEMENTS)
+        allowed.update(f"{name}/{file}" for name in replacements for file in ("scene.json", "scene.bin", "t1.png"))
+        require(set(layer_files) == allowed | rival_files, "Unexpected overlay files")
+        expected = pack.compose(original, layer_files, (), replacements)
         candidate = work / "ridge.prismpack"
         info, files, digest = pack.build("overlay", layer, candidate, REVISION,
-                                         base=base, replace=REPLACEMENTS)
+                                         base=base, replace=replacements)
         require(info["generation"] == pack.identity(REVISION, expected) and files == layer_files,
                 "Unexpected overlay composition")
         if output.suffix.lower() == ".dreampack":
@@ -142,7 +170,7 @@ def build(args):
         require(checked == info and observed == layer_files and checksum == digest, "Personal overlay check failed")
         # Apply the verified layer only to our disposable extraction. The user's
         # pack, app, original installation and save are never altered.
-        for path in REPLACEMENTS:
+        for path in replacements:
             target = base / path
             if target.exists():
                 shutil.rmtree(target)

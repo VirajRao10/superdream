@@ -4,9 +4,14 @@ from argparse import Namespace
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
+import subprocess
+import sys
 
 import numpy as np
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Tools"))
+import ridge_avatar as ridge
 from ridge_avatar import FIELD_MODES, build, replace_actor
 from ridge_rig import bake
 
@@ -53,6 +58,59 @@ class RidgeTest(unittest.TestCase):
             result = json.loads((out / "scene.json").read_text())
             self.assertEqual(result["chunks"], [draw(1, 1, 0), draw(8, 2, 72), draw(9, 3, 144)])
             self.assertEqual((out / "t2.png").read_bytes(), (new / "t1.png").read_bytes())
+
+    def test_rival_fallbacks(self):
+        with tempfile.TemporaryDirectory() as work:
+            base, layer = Path(work) / "base", Path(work) / "layer"
+            (base / "humans").mkdir(parents=True)
+            for mode in (0, 1, 63, 2, 3):
+                src = base / "humans" / str(mode)
+                scene(src, [draw(400 + mode, 1, 0)], bytes([mode]) * 72)
+                metadata = src / "scene.json"
+                metadata.write_text(json.dumps(dict(json.loads(metadata.read_text()),
+                                                    graphics=mode, textures=2)))
+            scene(base / "humans/104", [draw(1, 1, 0)], b"dedicated")
+            original = ridge.pack.scan(base)
+            self.assertEqual(ridge.preserve_rivals(base, layer), set(ridge.pack.scan(layer)))
+            for rival, mode in [(100, 0), (101, 1), (102, 63), (103, 2)]:
+                slot = layer / "humans" / str(rival)
+                self.assertEqual((slot / "scene.bin").read_bytes(), bytes([mode]) * 72)
+                model = json.loads((slot / "scene.json").read_text())
+                self.assertEqual(model["graphics"], rival)
+                self.assertEqual(model["chunks"][0]["actor"], 400 + rival)
+            self.assertFalse((layer / "humans/104").exists())
+            self.assertEqual(ridge.pack.scan(base), original)
+
+    def test_failed_native_check_never_publishes(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            stock, source, out = root / "stock", root / "base.prismpack", root / "out.prismpack"
+            (stock / "humans").mkdir(parents=True)
+            for mode in ridge.RIVAL_MODES:
+                scene(stock / "humans" / str(mode), [draw(1, 1, 0)], b"dedicated")
+            info, _, _ = ridge.pack.build("base", stock, source, ridge.REVISION)
+            original = source.read_bytes()
+            inventory = root / "assets/Emerald/inventory.json"
+            inventory.parent.mkdir(parents=True)
+            inventory.write_text(json.dumps(info))
+
+            def synthetic_layer(base, layer, pitch):
+                scene(layer, [draw(255, 11, 0)], b"root")
+                (layer / "t1.png").rename(layer / "t11.png")
+                scene(layer / "rescue", [draw(410, 9, 0)], b"pitch")
+                (layer / "rescue/t1.png").rename(layer / "rescue/t9.png")
+                (layer / "humans").mkdir()
+                for mode in FIELD_MODES:
+                    scene(layer / "humans" / str(mode), [draw(1, 1, 0)], b"body")
+
+            validator = Path("/usr/bin/false")
+            with patch.object(ridge, "TOOLS", root / "ios/Tools"), \
+                    patch.object(ridge, "create_layer", synthetic_layer), \
+                    self.assertRaises(subprocess.CalledProcessError) as failed:
+                build(Namespace(base=source, out=out, validator=validator, sha256=None))
+            self.assertEqual(failed.exception.cmd[0], validator.resolve())
+            self.assertEqual(source.read_bytes(), original)
+            self.assertFalse(out.exists())
 
     def test_existing_output_is_never_overwritten(self):
         with tempfile.TemporaryDirectory() as work:

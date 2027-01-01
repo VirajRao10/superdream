@@ -33,12 +33,12 @@ In the app, open **Enhancements → Open a personal pack** and select the locall
 | 255 | Root scene fallback | 13 |
 | 410 | Battle throw and linked rescue scene, including grip position track | 13 |
 
-Watering and decorating have no dedicated prop animation. Actor 410 is shared in the upstream Enhanced artwork; while this personal male overlay is active, a female save may also display Ridge for that specific scene. Other normal female and rival-specific model slots are not overwritten.
+Watering and decorating have no dedicated prop animation. Actor 410 is shared in the upstream Enhanced artwork; while this personal male overlay is active, a female save may also display Ridge for that specific scene. Female field slots and dedicated rival models stay intact. For missing male rival slots 100–104, the overlay preserves the original player models that the rival would otherwise share.
 
 ## Asset-free tests
 
 ```sh
-python3 ios/Tools/test_ridge_avatar.py
+python3 -B -m unittest discover -s ios/Tests -p test_ridge_avatar.py
 ```
 
-These tests generate original procedural models using synthetic pedal positions and synthetic byte arrays. They verify pose counts, triangle bounds, texture size, preservation of unrelated actor bytes, refusal to replace a shared texture, and refusal to overwrite an existing output. They do not require a game, a base archive, a ROM, or a network connection.
+These tests generate original procedural models using synthetic pedal positions and synthetic byte arrays. They verify pose counts, triangle bounds, texture size, preservation of unrelated actor bytes, refusal to replace a shared texture, rival fallback preservation, and refusal to publish a failed validation or overwrite an existing output. They do not require a game, a base archive, a ROM, or a network connection.
